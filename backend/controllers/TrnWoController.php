@@ -99,19 +99,17 @@ class TrnWoController extends Controller
     }
 
     /**
-     * Export Excel (.xlsx) Rekap Label WO, dipisah per sheet berdasarkan bulan WO.
-     * @param string|null $npwp_type 'has_npwp' | 'no_npwp' | null
-     * @return mixed
+     * Build grouped rekap label WO rows by YYYY-MM for Excel export & Google Sheets sync.
+     * @param string|null $npwpFilter 'has_npwp' | 'no_npwp' | null
+     * @return array|null Returns null when search criteria/data is empty.
      */
-    public function actionRekapLabelExport($npwp_type = null)
+    private function buildRekapLabelData($npwpFilter)
     {
         $searchModel = new RekapWoLabelSearch();
-        $npwpFilter = in_array($npwp_type, ['has_npwp', 'no_npwp'], true) ? $npwp_type : null;
         $dataProvider = $searchModel->search(Yii::$app->request->queryParams, $npwpFilter);
 
         if ((empty($searchModel->month) && empty($searchModel->dateRange)) || $dataProvider->getTotalCount() === 0) {
-            Yii::$app->session->setFlash('warning', 'Silakan cari Bulan WO atau Tanggal WO terlebih dahulu sebelum export Excel.');
-            return $this->redirect(array_merge(['rekap-label'], Yii::$app->request->queryParams));
+            return null;
         }
 
         $bulanIndo = [
@@ -134,18 +132,19 @@ class TrnWoController extends Controller
             'Greige', 'Color', 'No. Lot', 'Lebar Kain', 'Piece Length',
             'Qty (Batch)', 'Buyer', 'NPWP', 'Status WO',
         ];
-        // 2=center text, 3=left text, 4=right decimal
-        $colStyles = [2, 2, 2, 2, 3, 3, 3, 2, 2, 2, 4, 3, 2, 2];
-        $colWidths = [6, 14, 18, 18, 28, 26, 24, 16, 12, 22, 14, 30, 20, 14];
 
-        $sheets = [];
         $lebarOptions = \common\models\ar\TrnScGreige::lebarKainOptions();
         $statusOptions = TrnWo::statusOptions();
+        $result = [];
 
         foreach ($grouped as $ym => $items) {
-            $title = $ym;
+            $year = date('Y');
+            $monthName = $ym;
+            $excelTitle = $ym;
             if (preg_match('/^(\d{4})-(\d{2})$/', $ym, $m)) {
-                $title = ($bulanIndo[$m[2]] ?? $m[2]) . ' ' . $m[1];
+                $year = $m[1];
+                $monthName = $bulanIndo[$m[2]] ?? $m[2];
+                $excelTitle = $monthName . ' ' . $year;
             }
 
             $rows = [];
@@ -182,10 +181,43 @@ class TrnWoController extends Controller
                 ];
             }
 
-            $sheets[] = [
-                'title' => $title,
+            $result[] = [
+                'year' => $year,
+                'monthName' => $monthName,
+                'excelTitle' => $excelTitle,
                 'headers' => $headers,
                 'rows' => $rows,
+            ];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Export Excel (.xlsx) Rekap Label WO, dipisah per sheet berdasarkan bulan WO.
+     * @param string|null $npwp_type 'has_npwp' | 'no_npwp' | null
+     * @return mixed
+     */
+    public function actionRekapLabelExport($npwp_type = null)
+    {
+        $npwpFilter = in_array($npwp_type, ['has_npwp', 'no_npwp'], true) ? $npwp_type : null;
+        $groups = $this->buildRekapLabelData($npwpFilter);
+
+        if ($groups === null) {
+            Yii::$app->session->setFlash('warning', 'Silakan cari Bulan WO atau Tanggal WO terlebih dahulu sebelum export Excel.');
+            return $this->redirect(array_merge(['rekap-label'], Yii::$app->request->queryParams));
+        }
+
+        // 2=center text, 3=left text, 4=right decimal
+        $colStyles = [2, 2, 2, 2, 3, 3, 3, 2, 2, 2, 4, 3, 2, 2];
+        $colWidths = [6, 14, 18, 18, 28, 26, 24, 16, 12, 22, 14, 30, 20, 14];
+
+        $sheets = [];
+        foreach ($groups as $g) {
+            $sheets[] = [
+                'title' => $g['excelTitle'],
+                'headers' => $g['headers'],
+                'rows' => $g['rows'],
                 'colStyles' => $colStyles,
                 'colWidths' => $colWidths,
             ];
@@ -193,6 +225,50 @@ class TrnWoController extends Controller
 
         $suffix = $npwpFilter === 'has_npwp' ? '-ada-npwp' : ($npwpFilter === 'no_npwp' ? '-tanpa-npwp' : '');
         \backend\components\SimpleXlsxExporter::download($sheets, 'rekap-label-wo' . $suffix . '-' . date('Ymd-His') . '.xlsx');
+    }
+
+    /**
+     * Kirim hasil pencarian Rekap Label WO langsung ke Google Spreadsheet (wo-qr-code-{tahun}).
+     * @param string|null $npwp_type 'has_npwp' | 'no_npwp' | null
+     * @return mixed
+     */
+    public function actionRekapLabelSendGsheets($npwp_type = null)
+    {
+        $npwpFilter = in_array($npwp_type, ['has_npwp', 'no_npwp'], true) ? $npwp_type : null;
+        $groups = $this->buildRekapLabelData($npwpFilter);
+
+        if ($groups === null) {
+            Yii::$app->session->setFlash('warning', 'Silakan cari Bulan WO atau Tanggal WO terlebih dahulu sebelum kirim ke Google Spreadsheet.');
+            return $this->redirect(array_merge(['rekap-label'], Yii::$app->request->queryParams));
+        }
+
+        try {
+            $gs = new \backend\components\GoogleSheetsSync();
+            $totalRows = 0;
+            $syncedInfo = [];
+            $spreadsheetCache = [];
+
+            foreach ($groups as $g) {
+                $targetFile = 'wo-qr-code-' . $g['year'];
+                if (!isset($spreadsheetCache[$targetFile])) {
+                    $sid = $gs->findSpreadsheetByName($targetFile);
+                    if (!$sid) {
+                        throw new \RuntimeException("Google Spreadsheet '{$targetFile}' tidak ditemukan atau belum di-share ke Service Account.");
+                    }
+                    $spreadsheetCache[$targetFile] = $sid;
+                }
+                $sheetTitle = $g['excelTitle']; // e.g. "Oktober 2026", "November 2026"
+                $sheetTotal = $gs->upsertSheetRows($spreadsheetCache[$targetFile], $sheetTitle, $g['headers'], $g['rows']);
+                $totalRows += count($g['rows']);
+                $syncedInfo[] = "{$targetFile} ({$sheetTitle}: " . count($g['rows']) . " dikirim, total sheet {$sheetTotal} baris)";
+            }
+
+            Yii::$app->session->setFlash('success', "Berhasil mengirim {$totalRows} baris WO ke Google Spreadsheet: " . implode(', ', $syncedInfo));
+        } catch (\Throwable $e) {
+            Yii::$app->session->setFlash('error', 'Gagal kirim ke Google Spreadsheet: ' . $e->getMessage());
+        }
+
+        return $this->redirect(array_merge(['rekap-label'], Yii::$app->request->queryParams));
     }
 
     /**

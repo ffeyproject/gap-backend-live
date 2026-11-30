@@ -208,6 +208,17 @@ $columns = [
             <div class="form-group" style="margin-bottom: 0;">
                 <?= Html::submitButton('<i class="glyphicon glyphicon-search"></i> Search', ['class' => 'btn btn-primary']) ?>
                 <?= Html::a('<i class="glyphicon glyphicon-refresh"></i> Reset', ['rekap-label'], ['class' => 'btn btn-default']) ?>
+                <?php if ($canExportWithNpwp || $canExportWithoutNpwp): ?>
+                    <?= Html::a(
+                        '<i class="fa fa-cloud-upload"></i> Kirim Semua ke Google Spreadsheet',
+                        array_merge(['rekap-label-send-gsheets'], Yii::$app->request->queryParams),
+                        [
+                            'class' => 'btn btn-info pull-right',
+                            'data-pjax' => '0',
+                            'data-confirm' => 'Kirim semua hasil pencarian WO ke Google Spreadsheet (wo-qr-code-{tahun})?',
+                        ]
+                    ) ?>
+                <?php endif; ?>
             </div>
 
             <?php ActiveForm::end(); ?>
@@ -231,6 +242,14 @@ $columns = [
                     '<i class="fa fa-file-excel-o"></i> Export Excel (Ada NPWP)',
                     array_merge(['rekap-label-export', 'npwp_type' => 'has_npwp'], Yii::$app->request->queryParams),
                     ['class' => 'btn btn-success', 'data-pjax' => '0']
+                ) . ' ' . Html::a(
+                    '<i class="fa fa-cloud-upload"></i> Kirim ke Google Spreadsheet (Ada NPWP)',
+                    array_merge(['rekap-label-send-gsheets', 'npwp_type' => 'has_npwp'], Yii::$app->request->queryParams),
+                    [
+                        'class' => 'btn btn-info',
+                        'data-pjax' => '0',
+                        'data-confirm' => 'Kirim data WO (Ada NPWP) ke Google Spreadsheet? Sheet bulan terkait akan diperbarui.',
+                    ]
                 ),
             ],
         ] : [],
@@ -253,6 +272,14 @@ $columns = [
                     '<i class="fa fa-file-excel-o"></i> Export Excel (Tidak Ada NPWP)',
                     array_merge(['rekap-label-export', 'npwp_type' => 'no_npwp'], Yii::$app->request->queryParams),
                     ['class' => 'btn btn-warning', 'data-pjax' => '0']
+                ) . ' ' . Html::a(
+                    '<i class="fa fa-cloud-upload"></i> Kirim ke Google Spreadsheet (Tidak Ada NPWP)',
+                    array_merge(['rekap-label-send-gsheets', 'npwp_type' => 'no_npwp'], Yii::$app->request->queryParams),
+                    [
+                        'class' => 'btn btn-info',
+                        'data-pjax' => '0',
+                        'data-confirm' => 'Kirim data WO (Tidak Ada NPWP) ke Google Spreadsheet? Sheet bulan terkait akan diperbarui.',
+                    ]
                 ),
             ],
         ] : [],
