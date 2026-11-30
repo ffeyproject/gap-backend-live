@@ -2,49 +2,23 @@
 
 namespace backend\components;
 
-use ZipArchive;
-
 /**
  * Lightweight native .xlsx exporter supporting multiple worksheets,
  * explicit text/number types, borders, alignment, and column widths.
+ * Works with or without PHP ZipArchive extension.
  */
 class SimpleXlsxExporter
 {
     /**
-     * Generate a multi-sheet .xlsx file and send it to the browser, or return temp file path.
+     * Generate a multi-sheet .xlsx file and send it to the browser.
      *
      * @param array $sheets Array of ['title' => string, 'headers' => string[], 'rows' => array[], 'colStyles' => int[], 'colWidths' => float[]]
      *                      colStyles indices: 2=center text, 3=left text, 4=right decimal (#,##0.00)
      * @param string $filename Download filename (e.g. 'rekap-label-wo.xlsx')
-     * @throws \RuntimeException
      */
     public static function download(array $sheets, $filename)
     {
-        $tmpFile = tempnam(sys_get_temp_dir(), 'xlsx_');
-        $zip = new ZipArchive();
-        if ($zip->open($tmpFile, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
-            throw new \RuntimeException('Gagal membuat file Excel (.xlsx).');
-        }
-
-        $sheetCount = count($sheets);
-
-        $zip->addFromString('[Content_Types].xml', self::buildContentTypes($sheetCount));
-        $zip->addFromString('_rels/.rels', self::buildRootRels());
-        $zip->addFromString('xl/_rels/workbook.xml.rels', self::buildWorkbookRels($sheetCount));
-        $zip->addFromString('xl/styles.xml', self::buildStyles());
-        $zip->addFromString('xl/workbook.xml', self::buildWorkbook($sheets));
-
-        foreach (array_values($sheets) as $idx => $sheet) {
-            $sheetXml = self::buildSheet(
-                $sheet['headers'],
-                $sheet['rows'],
-                $sheet['colStyles'] ?? [],
-                $sheet['colWidths'] ?? []
-            );
-            $zip->addFromString('xl/worksheets/sheet' . ($idx + 1) . '.xml', $sheetXml);
-        }
-
-        $zip->close();
+        $binary = self::buildXlsxBinary($sheets);
 
         if (ob_get_length()) {
             ob_end_clean();
@@ -52,12 +26,128 @@ class SimpleXlsxExporter
 
         header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         header('Content-Disposition: attachment; filename="' . basename($filename) . '"');
-        header('Content-Length: ' . filesize($tmpFile));
+        header('Content-Length: ' . strlen($binary));
         header('Cache-Control: max-age=0');
 
-        readfile($tmpFile);
-        @unlink($tmpFile);
+        echo $binary;
         exit;
+    }
+
+    /**
+     * Build the .xlsx binary content in memory.
+     *
+     * @param array $sheets
+     * @return string
+     */
+    public static function buildXlsxBinary(array $sheets)
+    {
+        $sheetCount = count($sheets);
+        $files = [
+            '[Content_Types].xml' => self::buildContentTypes($sheetCount),
+            '_rels/.rels' => self::buildRootRels(),
+            'xl/_rels/workbook.xml.rels' => self::buildWorkbookRels($sheetCount),
+            'xl/styles.xml' => self::buildStyles(),
+            'xl/workbook.xml' => self::buildWorkbook($sheets),
+        ];
+
+        foreach (array_values($sheets) as $idx => $sheet) {
+            $files['xl/worksheets/sheet' . ($idx + 1) . '.xml'] = self::buildSheet(
+                $sheet['headers'],
+                $sheet['rows'],
+                $sheet['colStyles'] ?? [],
+                $sheet['colWidths'] ?? []
+            );
+        }
+
+        return self::buildZip($files);
+    }
+
+    /**
+     * Pure-PHP ZIP archive builder (no ZipArchive extension required).
+     *
+     * @param array $files [path => content]
+     * @return string
+     */
+    private static function buildZip(array $files)
+    {
+        $data = '';
+        $centralDir = '';
+        $offset = 0;
+        $count = 0;
+        $useDeflate = function_exists('gzdeflate');
+
+        foreach ($files as $name => $content) {
+            $uncompressedLen = strlen($content);
+            $crc = crc32($content);
+
+            if ($useDeflate) {
+                $compressed = gzdeflate($content);
+                $method = 8; // deflate
+            } else {
+                $compressed = $content;
+                $method = 0; // store
+            }
+            $compressedLen = strlen($compressed);
+            $nameLen = strlen($name);
+
+            // Local file header
+            $localHeader = pack(
+                'VvvvvvVVVvv',
+                0x04034b50, // signature
+                20,         // version needed
+                0,          // general purpose bit flag
+                $method,    // compression method
+                0,          // last mod file time
+                0x5421,     // last mod file date
+                $crc,       // crc-32
+                $compressedLen,
+                $uncompressedLen,
+                $nameLen,
+                0           // extra field length
+            );
+
+            $data .= $localHeader . $name . $compressed;
+
+            // Central directory file header
+            $centralDir .= pack(
+                'VvvvvvvVVVvvvvvVV',
+                0x02014b50, // signature
+                20,         // version made by
+                20,         // version needed
+                0,          // general purpose bit flag
+                $method,    // compression method
+                0,          // last mod file time
+                0x5421,     // last mod file date
+                $crc,       // crc-32
+                $compressedLen,
+                $uncompressedLen,
+                $nameLen,
+                0,          // extra field length
+                0,          // file comment length
+                0,          // disk number start
+                0,          // internal file attributes
+                0,          // external file attributes
+                $offset     // relative offset of local header
+            ) . $name;
+
+            $offset = strlen($data);
+            $count++;
+        }
+
+        $centralDirSize = strlen($centralDir);
+        $endOfCentralDir = pack(
+            'VvvvvVVv',
+            0x06054b50,      // signature
+            0,               // disk number
+            0,               // start disk
+            $count,          // entries on this disk
+            $count,          // total entries
+            $centralDirSize, // size of central directory
+            $offset,         // offset of start of central directory
+            0                // comment length
+        );
+
+        return $data . $centralDir . $endOfCentralDir;
     }
 
     private static function esc($val)
