@@ -272,6 +272,12 @@ $moduleId = $controller->module->id;
                                 'url' => ['/trn-wo/rekap-ready-colour'],
                                 'active' => $moduleId=='app-backend' && $controllerId == 'trn-wo'  && $actionId=='rekap-ready-colour'
                             ],
+                            [
+                                'label'=>'Rekap Label WO',
+                                'icon' => 'circle-o',
+                                'url' => ['/trn-wo/rekap-label'],
+                                'active' => $moduleId=='app-backend' && $controllerId == 'trn-wo' && $actionId=='rekap-label'
+                            ],
                         ]
                     ],
                 ]

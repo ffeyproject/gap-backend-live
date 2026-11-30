@@ -3,6 +3,7 @@
 namespace backend\controllers;
 
 use Yii;
+use backend\components\SimpleXlsxExporter;
 use common\models\ar\MstCustomer;
 use common\models\ar\MstCustomerSearch;
 use yii\web\Controller;
@@ -42,6 +43,56 @@ class MstCustomerController extends Controller
             'searchModel' => $searchModel,
             'dataProvider' => $dataProvider,
         ]);
+    }
+
+    /**
+     * Export Excel (.xlsx) daftar customer yang kolom NPWP-nya kosong.
+     * @return mixed
+     */
+    public function actionExportEmptyNpwp()
+    {
+        $customers = MstCustomer::find()
+            ->where(['aktif' => true])
+            ->andWhere(['or', ['npwp' => null], ['in', new \yii\db\Expression("TRIM(COALESCE(npwp, ''))"), ['', '-', '--']]])
+            ->orderBy(['name' => SORT_ASC, 'id' => SORT_ASC])
+            ->asArray()
+            ->all();
+
+        if (empty($customers)) {
+            Yii::$app->session->setFlash('info', 'Tidak ada data customer aktif dengan NPWP kosong.');
+            return $this->redirect(['index']);
+        }
+
+        $headers = ['#', 'ID', 'Name', 'Cust No', 'Telp', 'Fax', 'Email', 'Address', 'NPWP', 'Aktif'];
+        $colStyles = [2, 2, 3, 2, 2, 2, 3, 3, 2, 2];
+        $colWidths = [6, 10, 34, 16, 18, 18, 26, 40, 20, 10];
+
+        $rows = [];
+        $no = 1;
+        foreach ($customers as $c) {
+            $rows[] = [
+                $no++,
+                (string)$c['id'],
+                $c['name'] ?: '-',
+                $c['cust_no'] ?: '-',
+                $c['telp'] ?: '-',
+                $c['fax'] ?: '-',
+                $c['email'] ?: '-',
+                $c['address'] ?: '-',
+                !empty($c['npwp']) ? $c['npwp'] : '',
+                !empty($c['aktif']) ? 'Ya' : 'Tidak',
+            ];
+        }
+
+        SimpleXlsxExporter::download([
+            [
+                'title' => 'Customer NPWP Kosong',
+                'headers' => $headers,
+                'rows' => $rows,
+                'colStyles' => $colStyles,
+                'colWidths' => $colWidths,
+            ],
+        ], 'customer-npwp-kosong-' . date('Ymd-His') . '.xlsx');
     }
 
     /**

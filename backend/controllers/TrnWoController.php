@@ -9,6 +9,7 @@ use common\models\ar\TrnSc;
 use common\models\ar\TrnStockGreige;
 use common\models\ar\TrnWoColor;
 use common\models\rekap\RekapWoTotalSearch;
+use common\models\rekap\RekapWoLabelSearch;
 use kartik\mpdf\Pdf;
 use Yii;
 use common\models\ar\TrnWo;
@@ -78,6 +79,120 @@ class TrnWoController extends Controller
             'searchModel' => $searchModel,
             'dataProvider' => $dataProvider,
         ]);
+    }
+
+    /**
+     * Rekap data label Working Order (tanpa roll/pcs), wajib filter bulan atau tanggal WO.
+     * @return mixed
+     */
+    public function actionRekapLabel()
+    {
+        $searchModel = new RekapWoLabelSearch();
+        $dataProviderWithNpwp = $searchModel->search(Yii::$app->request->queryParams, 'has_npwp');
+        $dataProviderWithoutNpwp = $searchModel->search(Yii::$app->request->queryParams, 'no_npwp');
+
+        return $this->render('rekap-label', [
+            'searchModel' => $searchModel,
+            'dataProviderWithNpwp' => $dataProviderWithNpwp,
+            'dataProviderWithoutNpwp' => $dataProviderWithoutNpwp,
+        ]);
+    }
+
+    /**
+     * Export Excel (.xlsx) Rekap Label WO, dipisah per sheet berdasarkan bulan WO.
+     * @param string|null $npwp_type 'has_npwp' | 'no_npwp' | null
+     * @return mixed
+     */
+    public function actionRekapLabelExport($npwp_type = null)
+    {
+        $searchModel = new RekapWoLabelSearch();
+        $npwpFilter = in_array($npwp_type, ['has_npwp', 'no_npwp'], true) ? $npwp_type : null;
+        $dataProvider = $searchModel->search(Yii::$app->request->queryParams, $npwpFilter);
+
+        if ((empty($searchModel->month) && empty($searchModel->dateRange)) || $dataProvider->getTotalCount() === 0) {
+            Yii::$app->session->setFlash('warning', 'Silakan cari Bulan WO atau Tanggal WO terlebih dahulu sebelum export Excel.');
+            return $this->redirect(array_merge(['rekap-label'], Yii::$app->request->queryParams));
+        }
+
+        $bulanIndo = [
+            '01' => 'Januari', '02' => 'Februari', '03' => 'Maret',
+            '04' => 'April', '05' => 'Mei', '06' => 'Juni',
+            '07' => 'Juli', '08' => 'Agustus', '09' => 'September',
+            '10' => 'Oktober', '11' => 'November', '12' => 'Desember',
+        ];
+
+        $grouped = [];
+        foreach ($dataProvider->getModels() as $row) {
+            $woDate = $row['wo_date'] ?? '';
+            $ym = strlen($woDate) >= 7 ? substr($woDate, 0, 7) : 'Tanpa-Tanggal';
+            $grouped[$ym][] = $row;
+        }
+        ksort($grouped);
+
+        $headers = [
+            '#', 'Tanggal WO', 'No. WO', 'Registrasi K3L', 'Artikel / Design',
+            'Greige', 'Color', 'No. Lot', 'Lebar Kain', 'Piece Length',
+            'Qty (Batch)', 'Buyer', 'NPWP', 'Status WO',
+        ];
+        // 2=center text, 3=left text, 4=right decimal
+        $colStyles = [2, 2, 2, 2, 3, 3, 3, 2, 2, 2, 4, 3, 2, 2];
+        $colWidths = [6, 14, 18, 18, 28, 26, 24, 16, 12, 22, 14, 30, 20, 14];
+
+        $sheets = [];
+        $lebarOptions = \common\models\ar\TrnScGreige::lebarKainOptions();
+        $statusOptions = TrnWo::statusOptions();
+
+        foreach ($grouped as $ym => $items) {
+            $title = $ym;
+            if (preg_match('/^(\d{4})-(\d{2})$/', $ym, $m)) {
+                $title = ($bulanIndo[$m[2]] ?? $m[2]) . ' ' . $m[1];
+            }
+
+            $rows = [];
+            $no = 1;
+            foreach ($items as $data) {
+                if ((int)$data['mo_process'] === \common\models\ar\TrnScGreige::PROCESS_DYEING) {
+                    $artikelDesign = !empty($data['article']) ? $data['article'] : '-';
+                } else {
+                    $sep = (!empty($data['article']) && !empty($data['design'])) ? '/' : '';
+                    $val = trim(($data['article'] ?? '') . $sep . ($data['design'] ?? ''));
+                    $artikelDesign = $val !== '' ? $val : '-';
+                }
+
+                $lk = $data['lebar_kain'];
+                $lebarText = ($lk !== null && isset($lebarOptions[$lk])) ? $lebarOptions[$lk] . '"' : '-';
+                $st = $data['wo_status'];
+                $statusText = ($st !== null && isset($statusOptions[$st])) ? $statusOptions[$st] : '-';
+
+                $rows[] = [
+                    $no++,
+                    !empty($data['wo_date']) ? Yii::$app->formatter->asDate($data['wo_date']) : '-',
+                    !empty($data['wo_no']) ? $data['wo_no'] : '-',
+                    !empty($data['k3l_code']) ? $data['k3l_code'] : '-',
+                    $artikelDesign,
+                    !empty($data['nama_kain']) ? $data['nama_kain'] : '-',
+                    !empty($data['color']) ? $data['color'] : '-',
+                    !empty($data['no_lot']) ? $data['no_lot'] : '-',
+                    $lebarText,
+                    !empty($data['piece_length']) ? $data['piece_length'] : '-',
+                    (float)$data['qty'],
+                    !empty($data['cust_name']) ? $data['cust_name'] : '-',
+                    !empty($data['cust_npwp']) ? $data['cust_npwp'] : '-',
+                    $statusText,
+                ];
+            }
+
+            $sheets[] = [
+                'title' => $title,
+                'headers' => $headers,
+                'rows' => $rows,
+                'colStyles' => $colStyles,
+                'colWidths' => $colWidths,
+            ];
+        }
+
+        $suffix = $npwpFilter === 'has_npwp' ? '-ada-npwp' : ($npwpFilter === 'no_npwp' ? '-tanpa-npwp' : '');
+        \backend\components\SimpleXlsxExporter::download($sheets, 'rekap-label-wo' . $suffix . '-' . date('Ymd-His') . '.xlsx');
     }
 
     /**

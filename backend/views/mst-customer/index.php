@@ -21,7 +21,8 @@ $this->params['breadcrumbs'][] = $this->title;
             'before'=>Html::tag(
                 'div',
                 Html::a('<i class="glyphicon glyphicon-refresh"></i>', ['index'], ['class' => 'btn btn-default']).
-                Html::a('<i class="glyphicon glyphicon-plus"></i>', ['create'], ['class' => 'btn btn-success']),
+                Html::a('<i class="glyphicon glyphicon-plus"></i>', ['create'], ['class' => 'btn btn-success']).
+                Html::a('<i class="fa fa-file-excel-o"></i> Export NPWP Kosong', ['export-empty-npwp'], ['class' => 'btn btn-warning', 'data-pjax' => '0', 'title' => 'Export Excel Customer NPWP Kosong']),
                 ['class'=>'btn-group', 'role'=>'group']
             ),
             //'after'=>Html::a('<i class="glyphicon glyphicon-repeat"></i> Reset Grid', ['index'], ['class' => 'btn btn-info']),
@@ -40,7 +41,7 @@ $this->params['breadcrumbs'][] = $this->title;
             //'cp_name',
             //'cp_phone',
             //'cp_email:email',
-            //'npwp',
+            'npwp',
             'aktif:boolean',
         ],
     ]); ?>
