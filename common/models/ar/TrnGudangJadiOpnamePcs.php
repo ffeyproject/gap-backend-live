@@ -392,6 +392,23 @@ class TrnGudangJadiOpnamePcs extends \yii\db\ActiveRecord
     /**
      * @return string
      */
+    public function getArtikel()
+    {
+        $wo = $this->getWo();
+        if ($wo) {
+            if ($wo->mo && !empty($wo->mo->article)) {
+                return $wo->mo->article;
+            }
+            if ($wo->scGreige && !empty($wo->scGreige->artikel_sc)) {
+                return $wo->scGreige->artikel_sc;
+            }
+        }
+        return '-';
+    }
+
+    /**
+     * @return string
+     */
     public function getMarketingName()
     {
         $wo = $this->getWo();

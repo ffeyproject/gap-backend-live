@@ -1,6 +1,7 @@
 <?php
 
 use common\models\ar\TrnGudangJadiOpnamePcs;
+use common\models\ar\TrnScGreige;
 use kartik\widgets\Select2;
 use yii\helpers\Html;
 use yii\helpers\Url;
@@ -10,6 +11,7 @@ use yii\helpers\Url;
 /* @var $selectedMotifs array */
 /* @var $statusFilter string */
 /* @var $locsFilter string */
+/* @var $jenisProsesFilter string */
 /* @var $items TrnGudangJadiOpnamePcs[] */
 /* @var $totalPcs int */
 /* @var $totalQty float */
@@ -87,7 +89,7 @@ $this->params['breadcrumbs'][] = $this->title;
         <div class="panel-body">
             <?= Html::beginForm(['packing-list'], 'get') ?>
             <div class="row">
-                <div class="col-md-6">
+                <div class="col-md-5">
                     <div class="form-group">
                         <label class="control-label">Motif / Kain <span class="text-danger">*</span></label>
                         <?= Select2::widget([
@@ -97,6 +99,26 @@ $this->params['breadcrumbs'][] = $this->title;
                             'options' => [
                                 'placeholder' => 'Pilih satu atau beberapa motif ...',
                                 'multiple' => true,
+                            ],
+                            'pluginOptions' => [
+                                'allowClear' => true,
+                            ],
+                        ]) ?>
+                    </div>
+                </div>
+
+                <div class="col-md-2">
+                    <div class="form-group">
+                        <label class="control-label">Jenis Proses</label>
+                        <?= Select2::widget([
+                            'name' => 'jenis_proses',
+                            'value' => $jenisProsesFilter,
+                            'data' => [
+                                TrnScGreige::PROCESS_DYEING => 'Dyeing',
+                                TrnScGreige::PROCESS_PRINTING => 'Printing',
+                            ],
+                            'options' => [
+                                'placeholder' => 'Semua Proses ...',
                             ],
                             'pluginOptions' => [
                                 'allowClear' => true,
@@ -122,7 +144,7 @@ $this->params['breadcrumbs'][] = $this->title;
                     </div>
                 </div>
 
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <div class="form-group">
                         <label class="control-label">Kode Lokasi / Rak</label>
                         <?= Html::textInput('locs_code', $locsFilter, [
@@ -213,7 +235,7 @@ $this->params['breadcrumbs'][] = $this->title;
                     <?php if (!empty($items)): ?>
                         <?= Html::a(
                             '<i class="fa fa-file-excel-o"></i> Export Excel',
-                            ['packing-list-export', 'motif' => $selectedMotifs, 'status' => $statusFilter, 'locs_code' => $locsFilter],
+                            ['packing-list-export', 'motif' => $selectedMotifs, 'jenis_proses' => $jenisProsesFilter, 'status' => $statusFilter, 'locs_code' => $locsFilter],
                             ['class' => 'btn btn-success btn-sm']
                         ) ?>
                         <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">
@@ -223,7 +245,27 @@ $this->params['breadcrumbs'][] = $this->title;
                 </div>
             </div>
             <div class="box-body table-responsive">
-                <table class="table table-bordered table-striped table-hover table-condensed pl-table-large">
+                <?php if (!empty($items)): ?>
+                    <div class="row hidden-print" style="margin-bottom: 10px;">
+                        <div class="col-md-5 col-sm-7">
+                            <div class="input-group">
+                                <span class="input-group-addon"><i class="fa fa-search"></i></span>
+                                <input type="text" id="pl-global-search" class="form-control" placeholder="Cari cepat di semua kolom tabel...">
+                                <span class="input-group-btn">
+                                    <button type="button" id="pl-reset-table-filter" class="btn btn-default" title="Reset pencarian tabel">
+                                        <i class="fa fa-times"></i> Reset
+                                    </button>
+                                </span>
+                            </div>
+                        </div>
+                        <div class="col-md-7 col-sm-5 text-right" style="padding-top: 7px;">
+                            <span id="pl-filter-count" class="text-muted" style="font-size: 14px; font-weight: 600;">
+                                Menampilkan <?= count($items) ?> dari <?= count($items) ?> data
+                            </span>
+                        </div>
+                    </div>
+                <?php endif; ?>
+                <table id="pl-packing-list-table" class="table table-bordered table-striped table-hover table-condensed pl-table-large">
                     <thead>
                         <tr class="bg-gray">
                             <th class="text-center" style="width: 45px;">#</th>
@@ -231,6 +273,7 @@ $this->params['breadcrumbs'][] = $this->title;
                             <th class="text-center">QR Code</th>
                             <th class="text-center">No. WO</th>
                             <th>Motif / Kain</th>
+                            <th>Artikel</th>
                             <th>Color</th>
                             <th class="text-center">Lokasi</th>
                             <th class="text-center">Grading</th>
@@ -239,41 +282,65 @@ $this->params['breadcrumbs'][] = $this->title;
                             <th class="text-center">Satuan</th>
                             <th class="text-center">Status</th>
                         </tr>
+                        <?php if (!empty($items)): ?>
+                            <tr class="hidden-print" style="background: #f9fafc;">
+                                <th></th>
+                                <th><input type="text" class="form-control input-sm pl-col-filter" data-col="1" placeholder="Cari..."></th>
+                                <th><input type="text" class="form-control input-sm pl-col-filter" data-col="2" placeholder="Cari..."></th>
+                                <th><input type="text" class="form-control input-sm pl-col-filter" data-col="3" placeholder="Cari..."></th>
+                                <th><input type="text" class="form-control input-sm pl-col-filter" data-col="4" placeholder="Cari..."></th>
+                                <th><input type="text" class="form-control input-sm pl-col-filter" data-col="5" placeholder="Cari..."></th>
+                                <th><input type="text" class="form-control input-sm pl-col-filter" data-col="6" placeholder="Cari..."></th>
+                                <th><input type="text" class="form-control input-sm pl-col-filter" data-col="7" placeholder="Cari..."></th>
+                                <th><input type="text" class="form-control input-sm pl-col-filter" data-col="8" placeholder="Cari..."></th>
+                                <th></th>
+                                <th><input type="text" class="form-control input-sm pl-col-filter" data-col="10" placeholder="Cari..."></th>
+                                <th><input type="text" class="form-control input-sm pl-col-filter" data-col="11" placeholder="Cari..."></th>
+                                <th><input type="text" class="form-control input-sm pl-col-filter" data-col="12" placeholder="Cari..."></th>
+                            </tr>
+                        <?php endif; ?>
                     </thead>
                     <tbody>
                         <?php if (empty($items)): ?>
                             <tr>
-                                <td colspan="12" class="text-center text-muted" style="padding: 20px;">
+                                <td colspan="13" class="text-center text-muted" style="padding: 20px;">
                                     Tidak ada data stok opname untuk motif yang dipilih.
                                 </td>
                             </tr>
                         <?php else: ?>
                             <?php $no = 1; foreach ($items as $item): ?>
                                 <?php /* @var $item TrnGudangJadiOpnamePcs */ ?>
-                                <tr>
-                                    <td class="text-center"><?= $no++ ?></td>
+                                <?php $unitLabel = $item->unitName ?: ($item->unit ?: '-'); ?>
+                                <tr class="pl-data-row" data-qty="<?= (float)$item->qty ?>" data-unit="<?= Html::encode($unitLabel) ?>">
+                                    <td class="text-center pl-row-no"><?= $no++ ?></td>
                                     <td class="text-center"><?= Html::encode($item->opname_code ?: '-') ?></td>
                                     <td class="text-center"><?= Html::encode($item->qr_code ?: '-') ?></td>
                                     <td class="text-center"><?= Html::encode($item->woNo ?: '-') ?></td>
                                     <td><?= Html::encode($item->motif ?: '-') ?></td>
+                                    <td><?= Html::encode($item->artikel ?: '-') ?></td>
                                     <td><?= Html::encode($item->color ?: '-') ?></td>
                                     <td class="text-center"><?= Html::encode($item->locs_code ?: '-') ?></td>
                                     <td class="text-center"><span class="label label-info"><?= Html::encode($item->gradeName ?: '-') ?></span></td>
                                     <td class="text-center">1</td>
                                     <td class="text-right"><strong><?= Yii::$app->formatter->asDecimal($item->qty, 2) ?></strong></td>
-                                    <td class="text-center"><?= Html::encode($item->unitName ?: ($item->unit ?: '-')) ?></td>
+                                    <td class="text-center"><?= Html::encode($unitLabel) ?></td>
                                     <td class="text-center"><?= Html::encode($item->statusName ?: '-') ?></td>
                                 </tr>
                             <?php endforeach; ?>
+                            <tr id="pl-no-match-row" style="display: none;">
+                                <td colspan="13" class="text-center text-muted" style="padding: 20px;">
+                                    Tidak ada data yang cocok dengan pencarian.
+                                </td>
+                            </tr>
                         <?php endif; ?>
                     </tbody>
                     <?php if (!empty($items)): ?>
                         <tfoot>
                             <tr class="info" style="font-weight: bold; font-size: 16px;">
-                                <td colspan="8" class="text-right">JUMLAH TOTAL:</td>
-                                <td class="text-center"><?= number_format($totalPcs, 0, ',', '.') ?> Pcs</td>
-                                <td class="text-right"><?= number_format($totalQty, 2, ',', '.') ?></td>
-                                <td colspan="2">
+                                <td colspan="9" class="text-right">JUMLAH TOTAL:</td>
+                                <td class="text-center" id="pl-total-pcs"><?= number_format($totalPcs, 0, ',', '.') ?> Pcs</td>
+                                <td class="text-right" id="pl-total-qty"><?= number_format($totalQty, 2, ',', '.') ?></td>
+                                <td colspan="2" id="pl-total-units">
                                     <?php
                                     $uStr = [];
                                     foreach ($qtyByUnit as $uName => $uVal) {
@@ -290,3 +357,96 @@ $this->params['breadcrumbs'][] = $this->title;
         </div>
     <?php endif; ?>
 </div>
+
+<?php if (!empty($items)): ?>
+<?php
+$js = <<<'JS'
+(function() {
+    var $table = $('#pl-packing-list-table');
+    if (!$table.length) return;
+
+    var $rows = $table.find('tbody tr.pl-data-row');
+    var totalRows = $rows.length;
+
+    function formatIdNumber(num, decimals) {
+        var fixed = Number(num || 0).toFixed(decimals);
+        var parts = fixed.split('.');
+        parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        return decimals > 0 ? parts.join(',') : parts[0];
+    }
+
+    function applyTableFilter() {
+        var globalTerm = ($('#pl-global-search').val() || '').toLowerCase().trim();
+        var colFilters = {};
+        $('.pl-col-filter').each(function() {
+            var val = ($(this).val() || '').toLowerCase().trim();
+            if (val !== '') {
+                colFilters[$(this).data('col')] = val;
+            }
+        });
+
+        var visibleCount = 0;
+        var sumQty = 0;
+        var unitTotals = {};
+
+        $rows.each(function() {
+            var $tr = $(this);
+            var $cells = $tr.children('td');
+            var match = true;
+
+            if (globalTerm !== '') {
+                var rowText = $tr.text().toLowerCase();
+                if (rowText.indexOf(globalTerm) === -1) {
+                    match = false;
+                }
+            }
+
+            if (match) {
+                for (var colIdx in colFilters) {
+                    if (!Object.prototype.hasOwnProperty.call(colFilters, colIdx)) continue;
+                    var cellText = ($cells.eq(colIdx).text() || '').toLowerCase();
+                    if (cellText.indexOf(colFilters[colIdx]) === -1) {
+                        match = false;
+                        break;
+                    }
+                }
+            }
+
+            if (match) {
+                visibleCount++;
+                $tr.show();
+                $tr.find('.pl-row-no').text(visibleCount);
+                var qty = parseFloat($tr.data('qty')) || 0;
+                var unit = String($tr.data('unit') || '-');
+                sumQty += qty;
+                unitTotals[unit] = (unitTotals[unit] || 0) + qty;
+            } else {
+                $tr.hide();
+            }
+        });
+
+        $('#pl-no-match-row').toggle(visibleCount === 0);
+        $('#pl-filter-count').text('Menampilkan ' + formatIdNumber(visibleCount, 0) + ' dari ' + formatIdNumber(totalRows, 0) + ' data');
+        $('#pl-total-pcs').text(formatIdNumber(visibleCount, 0) + ' Pcs');
+        $('#pl-total-qty').text(formatIdNumber(sumQty, 2));
+
+        var unitParts = [];
+        for (var u in unitTotals) {
+            if (Object.prototype.hasOwnProperty.call(unitTotals, u)) {
+                unitParts.push(formatIdNumber(unitTotals[u], 2) + ' ' + u);
+            }
+        }
+        $('#pl-total-units').text(unitParts.join(' | '));
+    }
+
+    $('#pl-global-search, .pl-col-filter').on('input change', applyTableFilter);
+    $('#pl-reset-table-filter').on('click', function() {
+        $('#pl-global-search').val('');
+        $('.pl-col-filter').val('');
+        applyTableFilter();
+    });
+})();
+JS;
+$this->registerJs($js);
+?>
+<?php endif; ?>

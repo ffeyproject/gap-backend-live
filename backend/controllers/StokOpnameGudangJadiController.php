@@ -456,6 +456,7 @@ class StokOpnameGudangJadiController extends Controller
         $queryParams = Yii::$app->request->queryParams;
         $statusFilter = array_key_exists('status', $queryParams) ? $queryParams['status'] : TrnGudangJadiOpnamePcs::STATUS_STOCK;
         $locsFilter = trim((string)Yii::$app->request->get('locs_code', ''));
+        $jenisProsesFilter = Yii::$app->request->get('jenis_proses', '');
 
         $items = [];
         $totalPcs = 0;
@@ -486,6 +487,9 @@ class StokOpnameGudangJadiController extends Controller
             if ($locsFilter !== '') {
                 $query->andWhere(['ilike', 't.locs_code', $locsFilter]);
             }
+            if ($jenisProsesFilter !== '' && $jenisProsesFilter !== null) {
+                $query->andWhere(['sc_g.process' => (int)$jenisProsesFilter]);
+            }
 
             $query->orderBy(['t.grade' => SORT_ASC, 't.locs_code' => SORT_ASC, 't.id' => SORT_ASC]);
             $items = $query->all();
@@ -513,6 +517,7 @@ class StokOpnameGudangJadiController extends Controller
             'selectedMotifs' => $selectedMotifs,
             'statusFilter' => $statusFilter,
             'locsFilter' => $locsFilter,
+            'jenisProsesFilter' => $jenisProsesFilter,
             'items' => $items,
             'totalPcs' => $totalPcs,
             'totalQty' => $totalQty,
@@ -535,6 +540,7 @@ class StokOpnameGudangJadiController extends Controller
         $queryParams = Yii::$app->request->queryParams;
         $statusFilter = array_key_exists('status', $queryParams) ? $queryParams['status'] : TrnGudangJadiOpnamePcs::STATUS_STOCK;
         $locsFilter = trim((string)Yii::$app->request->get('locs_code', ''));
+        $jenisProsesFilter = Yii::$app->request->get('jenis_proses', '');
 
         if (empty($selectedMotifs)) {
             Yii::$app->session->setFlash('warning', 'Silakan pilih Motif terlebih dahulu sebelum export Excel.');
@@ -563,18 +569,21 @@ class StokOpnameGudangJadiController extends Controller
         if ($locsFilter !== '') {
             $query->andWhere(['ilike', 't.locs_code', $locsFilter]);
         }
+        if ($jenisProsesFilter !== '' && $jenisProsesFilter !== null) {
+            $query->andWhere(['sc_g.process' => (int)$jenisProsesFilter]);
+        }
 
         $query->orderBy(['t.grade' => SORT_ASC, 't.locs_code' => SORT_ASC, 't.id' => SORT_ASC]);
         $items = $query->all();
 
         if (empty($items)) {
             Yii::$app->session->setFlash('info', 'Tidak ada data untuk Motif yang dipilih.');
-            return $this->redirect(['packing-list', 'motif' => $selectedMotifs, 'status' => $statusFilter, 'locs_code' => $locsFilter]);
+            return $this->redirect(['packing-list', 'motif' => $selectedMotifs, 'status' => $statusFilter, 'locs_code' => $locsFilter, 'jenis_proses' => $jenisProsesFilter]);
         }
 
-        $headers = ['#', 'Kode Opname', 'QR Code', 'No. WO', 'Motif / Kain', 'Color', 'Lokasi', 'Grading', 'Pcs', 'Qty', 'Satuan', 'Status'];
-        $colStyles = [2, 2, 2, 2, 3, 3, 2, 2, 2, 4, 2, 2];
-        $colWidths = [6, 16, 22, 18, 28, 22, 14, 14, 8, 14, 12, 14];
+        $headers = ['#', 'Kode Opname', 'QR Code', 'No. WO', 'Motif / Kain', 'Artikel', 'Color', 'Lokasi', 'Grading', 'Pcs', 'Qty', 'Satuan', 'Status'];
+        $colStyles = [2, 2, 2, 2, 3, 3, 3, 2, 2, 2, 4, 2, 2];
+        $colWidths = [6, 16, 22, 18, 28, 22, 22, 14, 14, 8, 14, 12, 14];
 
         $rows = [];
         $no = 1;
@@ -586,6 +595,7 @@ class StokOpnameGudangJadiController extends Controller
                 $item->qr_code ?: '-',
                 $item->woNo ?: '-',
                 $item->motif ?: '-',
+                $item->artikel ?: '-',
                 $item->color ?: '-',
                 $item->locs_code ?: '-',
                 $item->gradeName ?: '-',
