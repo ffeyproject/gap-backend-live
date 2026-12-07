@@ -3,6 +3,7 @@
 namespace backend\controllers;
 
 use Yii;
+use backend\components\SimpleXlsxExporter;
 use common\models\ar\TrnGudangJadi;
 use common\models\ar\TrnGudangJadiOpnamePcs;
 use common\models\ar\WmsMoveLocationMstr;
@@ -424,6 +425,186 @@ class StokOpnameGudangJadiController extends Controller
             'totalOut' => $totalOut ?: 0,
             'totalQtyOut' => $totalQtyOut ?: 0,
         ]);
+    }
+
+    /**
+     * Packing List Stok Opname berdasarkan Motif yang dipilih.
+     * @return mixed
+     */
+    public function actionPackingList()
+    {
+        $motifOptionsRaw = (new \yii\db\Query())
+            ->select(new \yii\db\Expression("DISTINCT COALESCE(g_group.nama_kain, g_mst.nama_kain) AS motif_name"))
+            ->from(['t' => 'trn_gudang_jadi_opname_pcs'])
+            ->leftJoin(['gj' => 'trn_gudang_jadi'], 't.id_trn_gudang_jadi = gj.id')
+            ->leftJoin(['wo' => 'trn_wo'], 'gj.wo_id = wo.id')
+            ->leftJoin(['g_mst' => 'mst_greige'], 'wo.greige_id = g_mst.id')
+            ->leftJoin(['mo' => 'trn_mo'], 'wo.mo_id = mo.id')
+            ->leftJoin(['sc_g' => 'trn_sc_greige'], 'mo.sc_greige_id = sc_g.id')
+            ->leftJoin(['g_group' => 'mst_greige_group'], 'sc_g.greige_group_id = g_group.id')
+            ->where(['is not', new \yii\db\Expression("COALESCE(g_group.nama_kain, g_mst.nama_kain)"), null])
+            ->andWhere(['!=', new \yii\db\Expression("TRIM(COALESCE(g_group.nama_kain, g_mst.nama_kain, ''))"), ''])
+            ->orderBy(['motif_name' => SORT_ASC])
+            ->column();
+        $motifOptions = !empty($motifOptionsRaw) ? array_combine($motifOptionsRaw, $motifOptionsRaw) : [];
+
+        $selectedMotifs = Yii::$app->request->get('motif', []);
+        if (!is_array($selectedMotifs)) {
+            $selectedMotifs = $selectedMotifs !== '' ? [$selectedMotifs] : [];
+        }
+        $selectedMotifs = array_values(array_filter(array_map('trim', $selectedMotifs)));
+        $queryParams = Yii::$app->request->queryParams;
+        $statusFilter = array_key_exists('status', $queryParams) ? $queryParams['status'] : TrnGudangJadiOpnamePcs::STATUS_STOCK;
+        $locsFilter = trim((string)Yii::$app->request->get('locs_code', ''));
+
+        $items = [];
+        $totalPcs = 0;
+        $totalQty = 0.0;
+        $qtyByUnit = [];
+        $gradeSummary = [];
+
+        if (!empty($selectedMotifs)) {
+            $query = TrnGudangJadiOpnamePcs::find()
+                ->alias('t')
+                ->with(['gudangJadi.wo.scGreige', 'gudangJadi.wo.mo.scGreige'])
+                ->leftJoin(['gj' => 'trn_gudang_jadi'], 't.id_trn_gudang_jadi = gj.id')
+                ->leftJoin(['wo' => 'trn_wo'], 'gj.wo_id = wo.id')
+                ->leftJoin(['g_mst' => 'mst_greige'], 'wo.greige_id = g_mst.id')
+                ->leftJoin(['mo' => 'trn_mo'], 'wo.mo_id = mo.id')
+                ->leftJoin(['sc_g' => 'trn_sc_greige'], 'mo.sc_greige_id = sc_g.id')
+                ->leftJoin(['g_group' => 'mst_greige_group'], 'sc_g.greige_group_id = g_group.id');
+
+            $motifOr = ['or', ['in', new \yii\db\Expression("COALESCE(g_group.nama_kain, g_mst.nama_kain, '')"), $selectedMotifs]];
+            foreach ($selectedMotifs as $mName) {
+                $motifOr[] = ['ilike', 't.qr_code_desc', $mName];
+            }
+            $query->andWhere($motifOr);
+
+            if ($statusFilter !== '' && $statusFilter !== null) {
+                $query->andWhere(['t.status' => (int)$statusFilter]);
+            }
+            if ($locsFilter !== '') {
+                $query->andWhere(['ilike', 't.locs_code', $locsFilter]);
+            }
+
+            $query->orderBy(['t.grade' => SORT_ASC, 't.locs_code' => SORT_ASC, 't.id' => SORT_ASC]);
+            $items = $query->all();
+
+            foreach ($items as $item) {
+                /* @var $item TrnGudangJadiOpnamePcs */
+                $totalPcs++;
+                $q = (float)$item->qty;
+                $totalQty += $q;
+
+                $unitName = $item->unitName ?: ($item->unit ?: '-');
+                $qtyByUnit[$unitName] = ($qtyByUnit[$unitName] ?? 0.0) + $q;
+
+                $gradeName = $item->gradeName ?: ('Grade ' . $item->grade);
+                if (!isset($gradeSummary[$gradeName])) {
+                    $gradeSummary[$gradeName] = ['pcs' => 0, 'qty' => 0.0];
+                }
+                $gradeSummary[$gradeName]['pcs']++;
+                $gradeSummary[$gradeName]['qty'] += $q;
+            }
+        }
+
+        return $this->render('packing-list', [
+            'motifOptions' => $motifOptions,
+            'selectedMotifs' => $selectedMotifs,
+            'statusFilter' => $statusFilter,
+            'locsFilter' => $locsFilter,
+            'items' => $items,
+            'totalPcs' => $totalPcs,
+            'totalQty' => $totalQty,
+            'qtyByUnit' => $qtyByUnit,
+            'gradeSummary' => $gradeSummary,
+        ]);
+    }
+
+    /**
+     * Export Excel (.xlsx) Packing List Stok Opname berdasarkan Motif.
+     * @return mixed
+     */
+    public function actionPackingListExport()
+    {
+        $selectedMotifs = Yii::$app->request->get('motif', []);
+        if (!is_array($selectedMotifs)) {
+            $selectedMotifs = $selectedMotifs !== '' ? [$selectedMotifs] : [];
+        }
+        $selectedMotifs = array_values(array_filter(array_map('trim', $selectedMotifs)));
+        $queryParams = Yii::$app->request->queryParams;
+        $statusFilter = array_key_exists('status', $queryParams) ? $queryParams['status'] : TrnGudangJadiOpnamePcs::STATUS_STOCK;
+        $locsFilter = trim((string)Yii::$app->request->get('locs_code', ''));
+
+        if (empty($selectedMotifs)) {
+            Yii::$app->session->setFlash('warning', 'Silakan pilih Motif terlebih dahulu sebelum export Excel.');
+            return $this->redirect(['packing-list']);
+        }
+
+        $query = TrnGudangJadiOpnamePcs::find()
+            ->alias('t')
+            ->with(['gudangJadi.wo.scGreige', 'gudangJadi.wo.mo.scGreige'])
+            ->leftJoin(['gj' => 'trn_gudang_jadi'], 't.id_trn_gudang_jadi = gj.id')
+            ->leftJoin(['wo' => 'trn_wo'], 'gj.wo_id = wo.id')
+            ->leftJoin(['g_mst' => 'mst_greige'], 'wo.greige_id = g_mst.id')
+            ->leftJoin(['mo' => 'trn_mo'], 'wo.mo_id = mo.id')
+            ->leftJoin(['sc_g' => 'trn_sc_greige'], 'mo.sc_greige_id = sc_g.id')
+            ->leftJoin(['g_group' => 'mst_greige_group'], 'sc_g.greige_group_id = g_group.id');
+
+        $motifOr = ['or', ['in', new \yii\db\Expression("COALESCE(g_group.nama_kain, g_mst.nama_kain, '')"), $selectedMotifs]];
+        foreach ($selectedMotifs as $mName) {
+            $motifOr[] = ['ilike', 't.qr_code_desc', $mName];
+        }
+        $query->andWhere($motifOr);
+
+        if ($statusFilter !== '' && $statusFilter !== null) {
+            $query->andWhere(['t.status' => (int)$statusFilter]);
+        }
+        if ($locsFilter !== '') {
+            $query->andWhere(['ilike', 't.locs_code', $locsFilter]);
+        }
+
+        $query->orderBy(['t.grade' => SORT_ASC, 't.locs_code' => SORT_ASC, 't.id' => SORT_ASC]);
+        $items = $query->all();
+
+        if (empty($items)) {
+            Yii::$app->session->setFlash('info', 'Tidak ada data untuk Motif yang dipilih.');
+            return $this->redirect(['packing-list', 'motif' => $selectedMotifs, 'status' => $statusFilter, 'locs_code' => $locsFilter]);
+        }
+
+        $headers = ['#', 'Kode Opname', 'QR Code', 'No. WO', 'Motif / Kain', 'Color', 'Lokasi', 'Grading', 'Pcs', 'Qty', 'Satuan', 'Status'];
+        $colStyles = [2, 2, 2, 2, 3, 3, 2, 2, 2, 4, 2, 2];
+        $colWidths = [6, 16, 22, 18, 28, 22, 14, 14, 8, 14, 12, 14];
+
+        $rows = [];
+        $no = 1;
+        foreach ($items as $item) {
+            /* @var $item TrnGudangJadiOpnamePcs */
+            $rows[] = [
+                $no++,
+                $item->opname_code ?: '-',
+                $item->qr_code ?: '-',
+                $item->woNo ?: '-',
+                $item->motif ?: '-',
+                $item->color ?: '-',
+                $item->locs_code ?: '-',
+                $item->gradeName ?: '-',
+                '1',
+                (float)$item->qty,
+                $item->unitName ?: ($item->unit ?: '-'),
+                $item->statusName ?: '-',
+            ];
+        }
+
+        SimpleXlsxExporter::download([
+            [
+                'title' => 'Packing List Stok Opname',
+                'headers' => $headers,
+                'rows' => $rows,
+                'colStyles' => $colStyles,
+                'colWidths' => $colWidths,
+            ],
+        ], 'packing-list-stok-opname-' . date('Ymd-His') . '.xlsx');
     }
 
     /**

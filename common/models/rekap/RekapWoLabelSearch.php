@@ -80,6 +80,7 @@ class RekapWoLabelSearch extends Model
         $query = (new Query())
             ->select([
                 'id' => 'wc.id',
+                'wo_id' => 'w.id',
                 'wo_date' => 'w.date',
                 'wo_no' => 'w.no',
                 'wo_status' => 'w.status',

@@ -289,6 +289,25 @@ $gridColumns[] = [
                 }
             ],
             [
+                'attribute' => 'jenis_proses',
+                'label' => 'Jenis Proses',
+                'value' => function($model) {
+                    /* @var $model TrnGudangJadiOpnamePcs */
+                    return $model->jenisProsesName;
+                },
+                'filterType' => GridView::FILTER_SELECT2,
+                'filterWidgetOptions' => [
+                    'data' => [
+                        \common\models\ar\TrnScGreige::PROCESS_DYEING => 'Dyeing',
+                        \common\models\ar\TrnScGreige::PROCESS_PRINTING => 'Printing',
+                    ],
+                    'options' => ['placeholder' => '...'],
+                    'pluginOptions' => [
+                        'allowClear' => true
+                    ],
+                ],
+            ],
+            [
                 'attribute' => 'color',
                 'label' => 'Color / Warna',
                 'value' => function($model) {

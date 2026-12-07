@@ -148,8 +148,12 @@ class TrnWoController extends Controller
             }
 
             $rows = [];
+            $woIds = [];
             $no = 1;
             foreach ($items as $data) {
+                if (!empty($data['wo_id'])) {
+                    $woIds[(int)$data['wo_id']] = (int)$data['wo_id'];
+                }
                 if ((int)$data['mo_process'] === \common\models\ar\TrnScGreige::PROCESS_DYEING) {
                     $artikelDesign = !empty($data['article']) ? $data['article'] : '-';
                 } else {
@@ -187,6 +191,7 @@ class TrnWoController extends Controller
                 'excelTitle' => $excelTitle,
                 'headers' => $headers,
                 'rows' => $rows,
+                'woIds' => array_values($woIds),
             ];
         }
 
@@ -228,7 +233,122 @@ class TrnWoController extends Controller
     }
 
     /**
+     * Build Packing_List rows from InspectingItem for WO IDs that already have inspecting data.
+     */
+    private function buildPackingListRowsForWoIds(array $woIds)
+    {
+        $headers = [
+            'No. WO', 'Color', 'No. Batch', 'No. Packing', 'No Unit', 'Unit',
+            'Join Piece', 'Qty Sum', 'Is Head',
+            'Grade A', 'Grade B', 'Grade C', 'Grade D', 'Piece Kecil',
+            'Contoh', 'Grade A+', 'Grade A*', 'Putih',
+            'Lot No', 'Kode/Grade', 'Defect Input', 'Defect', 'Keterangan',
+            'Qr-Data', 'ID Barang', 'Qr-Code Print at', 'Tgl Posting', 'Status',
+        ];
+        if (empty($woIds)) {
+            return [$headers, []];
+        }
+
+        $gradeMap = [];
+        foreach ((new \yii\db\Query())->from('wms_grade')->all() as $wg) {
+            $gradeMap[(string)$wg['grade_from']] = (string)$wg['grade_to'];
+        }
+
+        $items = (new \yii\db\Query())
+            ->select([
+                'item_id' => 'ii.id',
+                'inspecting_id' => 'ti.id',
+                'inspecting_no' => 'ti.no',
+                'wo_no' => 'w.no',
+                'color' => 'ti.kombinasi',
+                'no_urut' => 'ii.no_urut',
+                'unit_id' => 'ti.unit',
+                'join_piece' => 'ii.join_piece',
+                'qty_sum' => 'ii.qty_sum',
+                'is_head' => 'ii.is_head',
+                'qty' => 'ii.qty',
+                'grade' => 'ii.grade',
+                'grade_up' => 'ii.grade_up',
+                'lot_no' => 'ii.lot_no',
+                'ti_lot_no' => 'ti.no_lot',
+                'defect' => 'ii.defect',
+                'note' => 'ii.note',
+                'qr_code' => 'ii.qr_code',
+                'qr_print_at' => 'ii.qr_print_at',
+                'ti_date' => 'ti.date',
+                'ti_status' => 'ti.status',
+            ])
+            ->from(['ii' => \common\models\ar\InspectingItem::tableName()])
+            ->innerJoin(['ti' => \common\models\ar\TrnInspecting::tableName()], 'ti.id = ii.inspecting_id')
+            ->innerJoin(['w' => TrnWo::tableName()], 'w.id = ti.wo_id')
+            ->where(['ti.wo_id' => $woIds])
+            ->orderBy(['ti.id' => SORT_ASC, 'ii.no_urut' => SORT_ASC, 'ii.id' => SORT_ASC])
+            ->all();
+
+        $unitLabels = [1 => 'Yard', 2 => 'Meter', 3 => 'Pcs', 4 => 'KG'];
+        $gradeCols = [
+            \common\models\ar\InspectingItem::GRADE_A => 0,
+            \common\models\ar\InspectingItem::GRADE_B => 1,
+            \common\models\ar\InspectingItem::GRADE_C => 2,
+            \common\models\ar\InspectingItem::GRADE_D => 3,
+            \common\models\ar\InspectingItem::GRADE_PK => 4,
+            \common\models\ar\InspectingItem::GRADE_SAMPLE => 5,
+            \common\models\ar\InspectingItem::GRADE_A_PLUS => 6,
+            \common\models\ar\InspectingItem::GRADE_A_ASTERISK => 7,
+            \common\models\ar\InspectingItem::GRADE_PUTIH => 8,
+        ];
+
+        $rows = [];
+        $seqPerIns = [];
+        foreach ($items as $it) {
+            $insId = $it['inspecting_id'];
+            $seqPerIns[$insId] = ($seqPerIns[$insId] ?? 0) + 1;
+            $noPack = !empty($it['no_urut']) ? (string)$it['no_urut'] : (string)$seqPerIns[$insId];
+
+            $gCode = $it['grade_up'] !== null ? (int)$it['grade_up'] : (int)$it['grade'];
+            $grades = ['0', '0', '0', '0', '0', '0', '0', '0', '0'];
+            if (isset($gradeCols[$gCode])) {
+                $grades[$gradeCols[$gCode]] = (string)$it['qty'];
+            }
+
+            $qrData = !empty($it['qr_code']) ? $it['qr_code'] : ('INS-' . $insId . '-' . $it['item_id']);
+            $lotVal = !empty($it['lot_no']) ? $it['lot_no'] : (!empty($it['ti_lot_no']) ? $it['ti_lot_no'] : '-');
+            $batchNo = !empty($it['inspecting_no']) ? $it['inspecting_no'] : ('INS-' . $insId);
+
+            $rows[] = array_merge(
+                [
+                    $it['wo_no'] ?: '-',
+                    $it['color'] ?: '-',
+                    $batchNo,
+                    $noPack,
+                    $noPack,
+                    $unitLabels[(int)$it['unit_id']] ?? 'Yard',
+                    $it['join_piece'] ?: '',
+                    $it['qty_sum'] !== null ? (string)$it['qty_sum'] : '',
+                    $it['is_head'] !== null ? (string)$it['is_head'] : '1',
+                ],
+                $grades,
+                [
+                    $lotVal,
+                    $gradeMap[(string)$gCode] ?? '',
+                    $it['defect'] ?: '',
+                    $it['defect'] ?: '',
+                    $it['note'] ?: '',
+                    $qrData,
+                    (string)$it['item_id'],
+                    $it['qr_print_at'] ?: '',
+                    $it['ti_date'] ?: date('Y-m-d'),
+                    ((int)$it['ti_status'] >= 2) ? 'Posted' : 'Draft',
+                ]
+            );
+        }
+
+        return [$headers, $rows];
+    }
+
+    /**
      * Kirim hasil pencarian Rekap Label WO langsung ke Google Spreadsheet (wo-qr-code-{tahun}).
+     * Sekaligus mengirim data InspectingItem yang sudah ada ke sheet Packing_List.
      * @param string|null $npwp_type 'has_npwp' | 'no_npwp' | null
      * @return mixed
      */
@@ -247,6 +367,7 @@ class TrnWoController extends Controller
             $totalRows = 0;
             $syncedInfo = [];
             $spreadsheetCache = [];
+            $woIdsByYear = [];
 
             foreach ($groups as $g) {
                 $targetFile = 'wo-qr-code-' . $g['year'];
@@ -257,13 +378,32 @@ class TrnWoController extends Controller
                     }
                     $spreadsheetCache[$targetFile] = $sid;
                 }
-                $sheetTitle = $g['excelTitle']; // e.g. "Oktober 2026", "November 2026"
+                $sheetTitle = $g['monthName']; // e.g. "Oktober", "November"
                 $sheetTotal = $gs->upsertSheetRows($spreadsheetCache[$targetFile], $sheetTitle, $g['headers'], $g['rows']);
                 $totalRows += count($g['rows']);
                 $syncedInfo[] = "{$targetFile} ({$sheetTitle}: " . count($g['rows']) . " dikirim, total sheet {$sheetTotal} baris)";
+
+                foreach (($g['woIds'] ?? []) as $wid) {
+                    $woIdsByYear[$g['year']][$wid] = $wid;
+                }
             }
 
-            Yii::$app->session->setFlash('success', "Berhasil mengirim {$totalRows} baris WO ke Google Spreadsheet: " . implode(', ', $syncedInfo));
+            // Sinkronkan juga data InspectingItem yang sudah ada ke sheet Packing_List
+            $totalPackSent = 0;
+            foreach ($woIdsByYear as $yr => $widMap) {
+                $targetFile = 'wo-qr-code-' . $yr;
+                list($pkHeaders, $pkRows) = $this->buildPackingListRowsForWoIds(array_values($widMap));
+                if (!empty($pkRows) && isset($spreadsheetCache[$targetFile])) {
+                    $pkTotal = $gs->upsertPackingListRows($spreadsheetCache[$targetFile], 'Packing_List', $pkHeaders, $pkRows);
+                    $totalPackSent += count($pkRows);
+                    $syncedInfo[] = "{$targetFile} (Packing_List: " . count($pkRows) . " dikirim, total {$pkTotal} roll)";
+                }
+            }
+
+            Yii::$app->session->setFlash(
+                'success',
+                "Berhasil mengirim {$totalRows} baris WO & {$totalPackSent} roll Packing_List ke Google Spreadsheet: " . implode(', ', $syncedInfo)
+            );
         } catch (\Throwable $e) {
             Yii::$app->session->setFlash('error', 'Gagal kirim ke Google Spreadsheet: ' . $e->getMessage());
         }

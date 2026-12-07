@@ -1,38 +1,58 @@
 <?php
 
-use yii\helpers\Html;
-use common\models\ar\TrnKirimBuyer;
-$formatter = Yii::$app->formatter;
 /* @var $this yii\web\View */
-/* @var $model common\models\ar\TrnMoSearch */
+/* @var $searchModel backend\models\TrnKirimBuyerSearch */
+/* @var $totalQty string */
+/* @var $totalYard string */
+/* @var $totalMeter string */
+/* @var $totalMeterEq string */
 ?>
 
-<div class="rekap-total">
-    <?php   if(!empty($searchModel->dateRange)){    ?>
-
-    <?php
-    ?>
-    <div class="box">
-        <div class="box-header">
-            <div class="box-title">Rekap Total Pengiriman</div>
+<?php if (!empty($searchModel->dateRange)): ?>
+    <div class="row" style="margin-bottom: 10px;">
+        <div class="col-lg-3 col-sm-6 col-xs-12">
+            <div class="info-box bg-yellow">
+                <span class="info-box-icon"><i class="fa fa-arrows-h"></i></span>
+                <div class="info-box-content">
+                    <span class="info-box-text">Total Yard</span>
+                    <span class="info-box-number" style="font-size: 20px;">
+                        <?= $totalYard ?> <small style="color: #fff;">Yard</small>
+                    </span>
+                </div>
+            </div>
         </div>
-        <div class="box-body">
-            <table border="1">
-                <thead>
-                    <tr>
-                        <th colspan="3" class="text-center bg-gray" style="padding: 0px 5px 0px 5px;">TOTAL</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        <td style="padding: 0px 5px 0px 5px;">Total Qty</td>
-                        <td style="padding: 0px 5px 0px 5px;">:</td>
-                        <td style="padding: 0px 5px 0px 5px;"><?= $totalQty?> Yard</td>
-                    </tr>
-                </tbody>
-            </table>
+        <div class="col-lg-3 col-sm-6 col-xs-12">
+            <div class="info-box bg-purple">
+                <span class="info-box-icon"><i class="fa fa-tachometer"></i></span>
+                <div class="info-box-content">
+                    <span class="info-box-text">Total Meter</span>
+                    <span class="info-box-number" style="font-size: 20px;">
+                        <?= $totalMeter ?> <small style="color: #fff;">Meter</small>
+                    </span>
+                </div>
+            </div>
         </div>
-    </div>    
-    <?php } ?>
-
-</div>
+        <div class="col-lg-3 col-sm-6 col-xs-12">
+            <div class="info-box bg-aqua">
+                <span class="info-box-icon"><i class="fa fa-calculator"></i></span>
+                <div class="info-box-content">
+                    <span class="info-box-text">Total Ekuivalen (Yard)</span>
+                    <span class="info-box-number" style="font-size: 20px;">
+                        <?= $totalQty ?> <small style="color: #fff;">Yard</small>
+                    </span>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-3 col-sm-6 col-xs-12">
+            <div class="info-box bg-green">
+                <span class="info-box-icon"><i class="fa fa-check"></i></span>
+                <div class="info-box-content">
+                    <span class="info-box-text">Total Ekuivalen (Meter)</span>
+                    <span class="info-box-number" style="font-size: 20px;">
+                        <?= $totalMeterEq ?> <small style="color: #fff;">Meter</small>
+                    </span>
+                </div>
+            </div>
+        </div>
+    </div>
+<?php endif; ?>

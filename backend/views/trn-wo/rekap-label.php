@@ -213,9 +213,9 @@ $columns = [
                         '<i class="fa fa-cloud-upload"></i> Kirim Semua ke Google Spreadsheet',
                         array_merge(['rekap-label-send-gsheets'], Yii::$app->request->queryParams),
                         [
-                            'class' => 'btn btn-info pull-right',
+                            'class' => 'btn btn-info pull-right btn-send-gsheets',
                             'data-pjax' => '0',
-                            'data-confirm' => 'Kirim semua hasil pencarian WO ke Google Spreadsheet (wo-qr-code-{tahun})?',
+                            'data-confirm-msg' => 'Kirim semua hasil pencarian WO & Packing List ke Google Spreadsheet (wo-qr-code-{tahun})?',
                         ]
                     ) ?>
                 <?php endif; ?>
@@ -246,9 +246,9 @@ $columns = [
                     '<i class="fa fa-cloud-upload"></i> Kirim ke Google Spreadsheet (Ada NPWP)',
                     array_merge(['rekap-label-send-gsheets', 'npwp_type' => 'has_npwp'], Yii::$app->request->queryParams),
                     [
-                        'class' => 'btn btn-info',
+                        'class' => 'btn btn-info btn-send-gsheets',
                         'data-pjax' => '0',
-                        'data-confirm' => 'Kirim data WO (Ada NPWP) ke Google Spreadsheet? Sheet bulan terkait akan diperbarui.',
+                        'data-confirm-msg' => 'Kirim data WO (Ada NPWP) & Packing List ke Google Spreadsheet? Sheet bulan terkait akan diperbarui.',
                     ]
                 ),
             ],
@@ -276,9 +276,9 @@ $columns = [
                     '<i class="fa fa-cloud-upload"></i> Kirim ke Google Spreadsheet (Tidak Ada NPWP)',
                     array_merge(['rekap-label-send-gsheets', 'npwp_type' => 'no_npwp'], Yii::$app->request->queryParams),
                     [
-                        'class' => 'btn btn-info',
+                        'class' => 'btn btn-info btn-send-gsheets',
                         'data-pjax' => '0',
-                        'data-confirm' => 'Kirim data WO (Tidak Ada NPWP) ke Google Spreadsheet? Sheet bulan terkait akan diperbarui.',
+                        'data-confirm-msg' => 'Kirim data WO (Tidak Ada NPWP) & Packing List ke Google Spreadsheet? Sheet bulan terkait akan diperbarui.',
                     ]
                 ),
             ],
@@ -291,3 +291,56 @@ $columns = [
         'columns' => $columns,
     ]); ?>
 </div>
+
+<div id="gsheets-loading-overlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.55); z-index:99999;">
+    <div style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); background:#fff; padding:28px 34px; border-radius:8px; width:420px; max-width:92%; text-align:center; box-shadow:0 8px 30px rgba(0,0,0,0.3);">
+        <i class="fa fa-spinner fa-spin fa-3x text-info" style="margin-bottom:14px;"></i>
+        <h4 style="margin:0 0 8px 0; font-weight:bold;">Mengirim ke Google Spreadsheet</h4>
+        <p id="gsheets-loading-text" class="text-muted" style="margin-bottom:14px;">Menyiapkan data WO &amp; Inspecting...</p>
+        <div class="progress progress-striped active" style="margin-bottom:6px; height:18px;">
+            <div id="gsheets-progress-bar" class="progress-bar progress-bar-info" role="progressbar" style="width:15%; transition:width 0.5s ease;">
+                <span id="gsheets-progress-pct">15%</span>
+            </div>
+        </div>
+        <small class="text-muted">Mohon tunggu, jangan tutup atau refresh halaman ini.</small>
+    </div>
+</div>
+
+<?php
+$this->registerJs(<<<'JS'
+(function() {
+    var steps = [
+        { pct: 25, text: 'Menghubungkan ke Google Drive & Sheets API...' },
+        { pct: 50, text: 'Mengirim data WO per bulan & tahun (anti-duplikat)...' },
+        { pct: 75, text: 'Menyinkronkan data Inspecting ke sheet Packing_List...' },
+        { pct: 90, text: 'Menyelesaikan penulisan ke Google Spreadsheet...' }
+    ];
+
+    $(document).on('click', '.btn-send-gsheets', function(e) {
+        var $btn = $(this);
+        var confirmMsg = $btn.data('confirm-msg');
+        if (confirmMsg && !window.confirm(confirmMsg)) {
+            e.preventDefault();
+            return false;
+        }
+
+        $('.btn-send-gsheets').addClass('disabled').css('pointer-events', 'none');
+        $btn.html('<i class="fa fa-spinner fa-spin"></i> Mengirim...');
+        $('#gsheets-loading-overlay').fadeIn(150);
+
+        var idx = 0;
+        var timer = setInterval(function() {
+            if (idx < steps.length) {
+                $('#gsheets-progress-bar').css('width', steps[idx].pct + '%');
+                $('#gsheets-progress-pct').text(steps[idx].pct + '%');
+                $('#gsheets-loading-text').text(steps[idx].text);
+                idx++;
+            } else {
+                clearInterval(timer);
+            }
+        }, 1200);
+    });
+})();
+JS
+);
+?>

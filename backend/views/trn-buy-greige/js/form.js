@@ -28,10 +28,11 @@ $( "#BtnKonversi" ).click(function() {
 });
 
 $('#BtnAddMultiple').on('click', function() {
-    var qty = parseInt($('#qty-add-multiple').val());
-    var pcs = parseInt($('#pcs-add-multiple').val());
+    var qtyRaw = String($('#qty-add-multiple').val() || '').trim().replace(',', '.');
+    var qty = parseFloat(qtyRaw);
+    var pcs = parseInt($('#pcs-add-multiple').val(), 10);
 
-    if (!qty || !pcs) {
+    if (isNaN(qty) || qty <= 0 || isNaN(pcs) || pcs <= 0) {
         alert('Please enter valid quantity and pcs.');
         return;
     }
@@ -88,4 +89,11 @@ $('input[name="TrnBuyGreige[is_hasil_setting]"]').on('change', function() {
         $('#wrapper-lokasi-setting').slideUp();
         $('input[name="TrnBuyGreige[lokasi_setting]"]').prop('checked', false);
     }
-});
+});
+
+$(document).on('change', '.container-items input[name$="[qty]"]', function() {
+    var val = $(this).val();
+    if (val && val.indexOf(',') !== -1) {
+        $(this).val(val.replace(',', '.'));
+    }
+});

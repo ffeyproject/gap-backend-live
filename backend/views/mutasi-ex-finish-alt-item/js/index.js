@@ -322,7 +322,8 @@ $("#BtnJual").click(function(){
 
         $.confirm({
             columnClass: 'x-large',
-            title: 'Konfirmasi!',
+            title: '<i class="fa fa-shopping-cart text-primary"></i> Form Penjualan Ex Finish',
+            type: 'blue',
             content: formJual,
             buttons: {
                 submit: {
@@ -463,6 +464,7 @@ $("#BtnJual").click(function(){
 
                 this.$content.find("#NamaBuyer").select2({
                     dropdownParent: $('#FormMutasi'),
+                    width: '100%',
                     placeholder: 'Masukan nama buyer..',
                     minimumInputLength: 3,
                     ajax: {

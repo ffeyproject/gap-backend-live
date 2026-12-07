@@ -333,6 +333,38 @@ class TrnGudangJadiOpnamePcs extends \yii\db\ActiveRecord
     }
 
     /**
+     * Gets process type (integer) from related WO / SC Greige / MO.
+     * @return int|null
+     */
+    public function getJenisProses()
+    {
+        $wo = $this->wo;
+        if ($wo) {
+            if ($wo->scGreige) {
+                return $wo->scGreige->process;
+            }
+            if ($wo->mo && $wo->mo->scGreige) {
+                return $wo->mo->scGreige->process;
+            }
+            if ($wo->mo) {
+                return $wo->mo->process;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Gets human-readable process name.
+     * @return string
+     */
+    public function getJenisProsesName()
+    {
+        $process = $this->getJenisProses();
+        $options = TrnScGreige::processOptions();
+        return ($process !== null && isset($options[$process])) ? $options[$process] : '-';
+    }
+
+    /**
      * @return string
      */
     public function getWoNo()

@@ -19,6 +19,7 @@ class TrnGudangJadiOpnamePcsSearch extends TrnGudangJadiOpnamePcs
     public $color;
     public $motif;
     public $status_stock;
+    public $jenis_proses;
 
     public $dateRange;
     private $from_date;
@@ -30,7 +31,7 @@ class TrnGudangJadiOpnamePcsSearch extends TrnGudangJadiOpnamePcs
     public function rules()
     {
         return [
-            [['id', 'id_trn_gudang_jadi', 'grade', 'status', 'status_stock', 'created_at', 'created_by', 'updated_at', 'updated_by'], 'integer'],
+            [['id', 'id_trn_gudang_jadi', 'grade', 'status', 'status_stock', 'jenis_proses', 'created_at', 'created_by', 'updated_at', 'updated_by'], 'integer'],
             [['qty'], 'number'],
             [
                 [
@@ -51,6 +52,7 @@ class TrnGudangJadiOpnamePcsSearch extends TrnGudangJadiOpnamePcs
         return array_merge(parent::attributeLabels(), [
             'status' => 'Status Opname',
             'status_stock' => 'Status Stock',
+            'jenis_proses' => 'Jenis Proses',
         ]);
     }
 
@@ -73,7 +75,7 @@ class TrnGudangJadiOpnamePcsSearch extends TrnGudangJadiOpnamePcs
     {
         $query = TrnGudangJadiOpnamePcs::find()
             ->alias('t')
-            ->with(['gudangJadi'])
+            ->with(['gudangJadi.wo.scGreige', 'gudangJadi.wo.mo.scGreige'])
             ->leftJoin(['gj' => 'trn_gudang_jadi'], 't.id_trn_gudang_jadi = gj.id')
             ->leftJoin(['wo' => 'trn_wo'], 'gj.wo_id = wo.id')
             ->leftJoin(['g_mst' => 'mst_greige'], 'wo.greige_id = g_mst.id')
@@ -120,6 +122,10 @@ class TrnGudangJadiOpnamePcsSearch extends TrnGudangJadiOpnamePcs
             'asc' => ['cust.name' => SORT_ASC],
             'desc' => ['cust.name' => SORT_DESC],
         ];
+        $defaultSortAttributes['jenis_proses'] = [
+            'asc' => ['sc_g.process' => SORT_ASC],
+            'desc' => ['sc_g.process' => SORT_DESC],
+        ];
         $dataProvider->sort->attributes = $defaultSortAttributes;
 
         $this->load($params);
@@ -149,6 +155,10 @@ class TrnGudangJadiOpnamePcsSearch extends TrnGudangJadiOpnamePcs
 
         if ($this->status_stock !== null && $this->status_stock !== '') {
             $query->andWhere(['gj.status' => (int)$this->status_stock]);
+        }
+
+        if ($this->jenis_proses !== null && $this->jenis_proses !== '') {
+            $query->andWhere(['sc_g.process' => (int)$this->jenis_proses]);
         }
 
         $query->andFilterWhere(['ilike', 't.opname_code', $this->opname_code])

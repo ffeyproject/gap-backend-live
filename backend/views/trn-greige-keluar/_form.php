@@ -116,7 +116,11 @@ if (!$model->isNewRecord) {
             <div class="box">
                 <div class="box-header with-border">
                     <h3 class="box-title">Items</h3>
-                    <div class="box-tools pull-right"></div>
+                    <div class="box-tools pull-right">
+                        <span class="label label-info" id="items-total-roll" style="font-size: 12px; margin-right: 4px;">0 Roll</span>
+                        <span class="label label-success" id="items-total-qty" style="font-size: 12px; margin-right: 6px;">0.00 M</span>
+                        <button type="button" id="btn-clear-items" class="btn btn-xs btn-danger" title="Hapus semua item terpilih"><i class="fa fa-trash"></i> Hapus Semua</button>
+                    </div>
                 </div>
                 <div class="box-body">
                     <table id="ItemsTable" class="table table-bordered">
@@ -181,14 +185,46 @@ if (!$model->isNewRecord) {
 
         'panel' => [
             'type' => 'default',
-            'heading' => 'Stocks',
-            'before' => Html::a('<i class="glyphicon glyphicon-refresh"></i>', ['create'], ['class' => 'btn btn-default']),
+            'heading' => 'Stocks <small class="text-muted">(Tips: Tahan Shift + Klik ceklis untuk memilih banyak baris sekaligus)</small>',
+            'before' => Html::a('<i class="glyphicon glyphicon-refresh"></i>', ['create'], ['class' => 'btn btn-default', 'title' => 'Reset'])
+                . ' ' . Html::button('<i class="glyphicon glyphicon-plus"></i> Tambahkan yang Diceklis (<span id="checked-roll-count">0</span>)', [
+                    'type' => 'button',
+                    'id' => 'btn-add-checked',
+                    'class' => 'btn btn-primary',
+                ])
+                . ' ' . Html::button('<i class="glyphicon glyphicon-ok-circle"></i> Tambah Semua di Halaman Ini', [
+                    'type' => 'button',
+                    'id' => 'btn-add-all-page',
+                    'class' => 'btn btn-info',
+                ]),
             'after' => false,
         ],
 
         'showPageSummary' => true,
 
         'columns' => [
+            [
+                'class' => 'kartik\grid\CheckboxColumn',
+                'checkboxOptions' => function ($model) {
+                    /* @var $model TrnStockGreige */
+                    $data = [
+                        'id' => $model->id,
+                        'nama_greige' => $model->greige ? $model->greige->nama_kain : '-',
+                        'grade' => $model->grade,
+                        'grade_name' => $model::gradeOptions()[$model->grade] ?? '-',
+                        'qty' => $model->panjang_m,
+                        'qty_fmt' => Yii::$app->formatter->asDecimal($model->panjang_m),
+                        'lot_lusi' => $model->lot_lusi,
+                        'lot_pakan' => $model->lot_pakan,
+                        'asal_greige' => $model->asal_greige,
+                        'asal_greige_name' => $model::asalGreigeOptions()[$model->asal_greige] ?? '-',
+                    ];
+                    return [
+                        'class' => 'stock-check-item',
+                        'data-item' => \yii\helpers\Json::encode($data),
+                    ];
+                },
+            ],
             [
                 'class' => 'kartik\grid\ActionColumn',
                 'template' => '{view}',

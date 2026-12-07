@@ -150,68 +150,121 @@ class GoogleSheetsSync
     }
 
     /**
-     * Upsert rows into worksheet by unique key (No. WO + Color + No. Lot + Artikel/Design)
-     * so existing rows are replaced in-place and never duplicated.
+     * Upsert rows into worksheet by unique key (No. WO + Color + No. Lot + Artikel/Design).
      */
     public function upsertSheetRows($spreadsheetId, $sheetTitle, array $headers, array $newRows)
     {
+        return $this->upsertByKey(
+            $spreadsheetId,
+            $sheetTitle,
+            $headers,
+            $newRows,
+            function (array $row) {
+                $wo      = strtoupper(trim((string)($row[2] ?? '')));
+                $artikel = strtoupper(trim((string)($row[4] ?? '')));
+                $color   = strtoupper(trim((string)($row[6] ?? '')));
+                $lot     = strtoupper(trim((string)($row[7] ?? '')));
+                return "{$wo}|{$color}|{$lot}|{$artikel}";
+            },
+            function (array $row) {
+                $wo = trim((string)($row[2] ?? ''));
+                return $wo !== '' && strcasecmp($wo, 'No. WO') !== 0;
+            },
+            true
+        );
+    }
+
+    /**
+     * Upsert Packing_List rows into worksheet by Qr-Data (col 22) or fallback No.WO|Color|No.Packing.
+     */
+    public function upsertPackingListRows($spreadsheetId, $sheetTitle, array $headers, array $newRows)
+    {
+        $qrIdx = array_search('Qr-Data', $headers, true);
+        if ($qrIdx === false) {
+            $qrIdx = 22;
+        }
+        return $this->upsertByKey(
+            $spreadsheetId,
+            $sheetTitle,
+            $headers,
+            $newRows,
+            function (array $row) use ($qrIdx) {
+                $qr = strtoupper(trim((string)($row[$qrIdx] ?? '')));
+                if ($qr !== '') {
+                    return $qr;
+                }
+                return strtoupper(trim((string)($row[0] ?? ''))) . '|'
+                    . strtoupper(trim((string)($row[1] ?? ''))) . '|'
+                    . strtoupper(trim((string)($row[2] ?? ''))) . '|'
+                    . strtoupper(trim((string)($row[3] ?? '')));
+            },
+            function (array $row) {
+                $wo = trim((string)($row[0] ?? ''));
+                return $wo !== '' && strcasecmp($wo, 'No. WO') !== 0;
+            },
+            false
+        );
+    }
+
+    private function upsertByKey(
+        $spreadsheetId,
+        $sheetTitle,
+        array $headers,
+        array $newRows,
+        callable $makeKey,
+        callable $isValidExisting,
+        $renumberFirstCol = true
+    ) {
         $actualTitle = $this->ensureSheet($spreadsheetId, $sheetTitle);
         $rangeBase = "'" . str_replace("'", "''", $actualTitle) . "'";
 
-        // 1. Read existing rows
+        $colCount = count($headers);
+        $endCol = $colCount <= 26
+            ? chr(64 + $colCount)
+            : chr(64 + intdiv($colCount - 1, 26)) . chr(65 + (($colCount - 1) % 26));
+
         $getUrl = 'https://sheets.googleapis.com/v4/spreadsheets/' . urlencode($spreadsheetId)
-            . '/values/' . rawurlencode($rangeBase . '!A1:N');
+            . '/values/' . rawurlencode($rangeBase . '!A1:' . $endCol);
         $existingResp = $this->httpRequest('GET', $getUrl, $this->authHeaders());
         $existingValues = $existingResp['values'] ?? [];
 
         $merged = [];
         $keyToIndex = [];
 
-        $makeKey = function (array $row) {
-            $wo      = strtoupper(trim((string)($row[2] ?? '')));
-            $artikel = strtoupper(trim((string)($row[4] ?? '')));
-            $color   = strtoupper(trim((string)($row[6] ?? '')));
-            $lot     = strtoupper(trim((string)($row[7] ?? '')));
-            return "{$wo}|{$color}|{$lot}|{$artikel}";
-        };
-
-        // Load existing data rows (skip header row 0)
         if (count($existingValues) > 1) {
             for ($i = 1; $i < count($existingValues); $i++) {
-                $r = array_pad($existingValues[$i], count($headers), '');
-                $wo = trim((string)($r[2] ?? ''));
-                if ($wo === '' || strcasecmp($wo, 'No. WO') === 0) {
+                $r = array_pad($existingValues[$i], $colCount, '');
+                if (!$isValidExisting($r)) {
                     continue;
                 }
                 $k = $makeKey($r);
                 if (!isset($keyToIndex[$k])) {
                     $keyToIndex[$k] = count($merged);
-                    $merged[] = array_slice($r, 0, count($headers));
+                    $merged[] = array_slice($r, 0, $colCount);
                 } else {
-                    $merged[$keyToIndex[$k]] = array_slice($r, 0, count($headers));
+                    $merged[$keyToIndex[$k]] = array_slice($r, 0, $colCount);
                 }
             }
         }
 
-        // 2. Merge / replace with new rows
         foreach ($newRows as $nr) {
-            $r = array_pad($nr, count($headers), '');
+            $r = array_pad($nr, $colCount, '');
             $k = $makeKey($r);
             if (isset($keyToIndex[$k])) {
-                $merged[$keyToIndex[$k]] = array_slice($r, 0, count($headers));
+                $merged[$keyToIndex[$k]] = array_slice($r, 0, $colCount);
             } else {
                 $keyToIndex[$k] = count($merged);
-                $merged[] = array_slice($r, 0, count($headers));
+                $merged[] = array_slice($r, 0, $colCount);
             }
         }
 
-        // 3. Re-number '#' column sequentially
-        foreach ($merged as $idx => &$rowRef) {
-            $rowRef[0] = $idx + 1;
+        if ($renumberFirstCol) {
+            foreach ($merged as $idx => &$rowRef) {
+                $rowRef[0] = $idx + 1;
+            }
+            unset($rowRef);
         }
-        unset($rowRef);
 
-        // 4. Clear and write back deduplicated rows
         $clearUrl = 'https://sheets.googleapis.com/v4/spreadsheets/' . urlencode($spreadsheetId)
             . '/values/' . rawurlencode($rangeBase) . ':clear';
         $this->httpRequest('POST', $clearUrl, $this->authHeaders(), '{}');

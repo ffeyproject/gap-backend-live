@@ -891,6 +891,10 @@ $moduleId = $controller->module->id;
                         'active' => $moduleId=='app-backend' && $controllerId == 'stok-opname-gudang-jadi' && $actionId == 'rekap'
                     ],
                     [
+                        'label' => 'Packing List Stok Opname', 'icon' => 'circle', 'url' => ['/stok-opname-gudang-jadi/packing-list'],
+                        'active' => $moduleId=='app-backend' && $controllerId == 'stok-opname-gudang-jadi' && $actionId == 'packing-list'
+                    ],
+                    [
                         'label' => 'Potong Stock', 'icon' => 'circle', 'url' => ['/trn-potong-stock/index'],
                         'active' => $moduleId=='app-backend' && $controllerId == 'trn-potong-stock'
                     ],
@@ -1004,7 +1008,11 @@ $moduleId = $controller->module->id;
                                 'items' => [
                                     [
                                         'label' => 'Pengiriman', 'icon' => 'circle-o', 'url' => ['/trn-kirim-buyer-header/index'],
-                                        'active' => $moduleId=='app-backend' && $controllerId == 'trn-kirim-buyer-header'
+                                        'active' => $moduleId=='app-backend' && $controllerId == 'trn-kirim-buyer-header' && !in_array($actionId, ['rekap-pengiriman'])
+                                    ],
+                                    [
+                                        'label' => 'Rekap Pengiriman (Posted)', 'icon' => 'circle-o', 'url' => ['/trn-kirim-buyer-header/rekap-pengiriman'],
+                                        'active' => $moduleId=='app-backend' && $controllerId == 'trn-kirim-buyer-header' && $actionId == 'rekap-pengiriman'
                                     ],
                                     [
                                         'label' => 'Rekap', 'icon' => 'circle-o', 'url' => ['/trn-kirim-buyer/rekap'],

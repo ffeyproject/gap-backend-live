@@ -768,6 +768,10 @@ $moduleId = $controller->module->id;
                         'label' => 'Rekap', 'icon' => 'circle', 'url' => ['/trn-gudang-jadi/rekap'],
                         'active' => $moduleId=='app-backend' && $controllerId == 'trn-gudang-jadi' && $actionId == 'rekap'
                     ],
+                    [
+                        'label' => 'Rekap Pengiriman (Posted)', 'icon' => 'circle', 'url' => ['/trn-kirim-buyer-header/rekap-pengiriman'],
+                        'active' => $moduleId=='app-backend' && $controllerId == 'trn-kirim-buyer-header' && $actionId == 'rekap-pengiriman'
+                    ],
                 ],
             ],
 

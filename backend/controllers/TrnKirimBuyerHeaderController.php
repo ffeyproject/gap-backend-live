@@ -3,6 +3,7 @@
 namespace backend\controllers;
 
 use backend\components\Converter;
+use backend\components\SimpleXlsxExporter;
 use common\models\ar\MstCustomer;
 use common\models\ar\MstGreigeGroup;
 use common\models\ar\NomorSuratJalan;
@@ -10,6 +11,7 @@ use common\models\ar\TrnGudangJadi;
 use common\models\ar\TrnKirimBuyer;
 use common\models\ar\TrnKirimBuyerItem;
 use common\models\ar\TrnWo;
+use common\models\rekap\RekapPengirimanGudangJadiSearch;
 use Yii;
 use common\models\ar\TrnKirimBuyerHeader;
 use common\models\ar\TrnKirimBuyerHeaderSearch;
@@ -138,6 +140,178 @@ class TrnKirimBuyerHeaderController extends Controller
             'startDate' => $startDate,
             'endDate' => $endDate,
         ]);
+    }
+
+    /**
+     * Rekap Pengiriman Gudang Jadi khusus status POSTED dengan filter date range.
+     * @return mixed
+     */
+    public function actionRekapPengiriman()
+    {
+        $searchModel = new RekapPengirimanGudangJadiSearch();
+        $params = Yii::$app->request->queryParams;
+        if (!isset($params['RekapPengirimanGudangJadiSearch'])) {
+            $params['RekapPengirimanGudangJadiSearch']['dateRange'] = date('Y-m-01') . ' to ' . date('Y-m-d');
+        }
+
+        $dataProviderLokal = $searchModel->search($params, true, 'lokal');
+        $summaryLokal = $searchModel->calculateSummary($dataProviderLokal);
+
+        $dataProviderExport = $searchModel->search($params, true, 'export');
+        $summaryExport = $searchModel->calculateSummary($dataProviderExport);
+
+        $dataProviderExFinish = $searchModel->searchExFinish($params, true);
+        $summaryExFinish = $searchModel->calculateSummaryExFinish($dataProviderExFinish);
+
+        $summaryAll = [
+            'total_sj' => $summaryLokal['total_sj'] + $summaryExport['total_sj'] + $summaryExFinish['total_sj'],
+            'total_roll' => $summaryLokal['total_roll'] + $summaryExport['total_roll'] + $summaryExFinish['total_roll'],
+            'qty_yard' => $summaryLokal['qty_yard'] + $summaryExport['qty_yard'] + $summaryExFinish['qty_yard'],
+            'qty_meter' => $summaryLokal['qty_meter'] + $summaryExport['qty_meter'] + $summaryExFinish['qty_meter'],
+            'qty_pcs' => $summaryLokal['qty_pcs'] + $summaryExport['qty_pcs'] + $summaryExFinish['qty_pcs'],
+            'qty_kg' => $summaryLokal['qty_kg'] + $summaryExport['qty_kg'] + $summaryExFinish['qty_kg'],
+        ];
+
+        return $this->render('rekap-pengiriman', [
+            'searchModel' => $searchModel,
+            'dataProviderLokal' => $dataProviderLokal,
+            'summaryLokal' => $summaryLokal,
+            'dataProviderExport' => $dataProviderExport,
+            'summaryExport' => $summaryExport,
+            'dataProviderExFinish' => $dataProviderExFinish,
+            'summaryExFinish' => $summaryExFinish,
+            'summaryAll' => $summaryAll,
+        ]);
+    }
+
+    /**
+     * Export Excel (.xlsx) Rekap Pengiriman Gudang Jadi (Status Posted) atau Ex Finish.
+     * @param string|null $type 'lokal' | 'export' | 'ex_finish' | null
+     * @return mixed
+     */
+    public function actionRekapPengirimanExport($type = null)
+    {
+        $searchModel = new RekapPengirimanGudangJadiSearch();
+        $params = Yii::$app->request->queryParams;
+        if (!isset($params['RekapPengirimanGudangJadiSearch'])) {
+            $params['RekapPengirimanGudangJadiSearch']['dateRange'] = date('Y-m-01') . ' to ' . date('Y-m-d');
+        }
+
+        if ($type === 'ex_finish') {
+            $dataProvider = $searchModel->searchExFinish($params, false);
+            $models = $dataProvider->getModels();
+            if (empty($models)) {
+                Yii::$app->session->setFlash('info', 'Tidak ada data pengiriman Ex Finish pada rentang pencarian tersebut.');
+                return $this->redirect(array_merge(['rekap-pengiriman'], $params));
+            }
+
+            $headers = [
+                '#', 'No. SJ', 'Tanggal Kirim', 'Jenis Gudang', 'Jenis SJ',
+                'Buyer', 'No. PO', 'Total Roll', 'Total Qty', 'Status',
+            ];
+            $colStyles = [2, 2, 2, 2, 2, 3, 2, 2, 3, 2];
+            $colWidths = [6, 16, 15, 18, 14, 30, 20, 12, 24, 12];
+
+            $rows = [];
+            $no = 1;
+            $unitOptions = MstGreigeGroup::unitOptions();
+            foreach ($models as $m) {
+                /* @var $m \common\models\ar\SuratJalanExFinish */
+                $memo = $m->memo;
+                $items = $memo ? $memo->jualExFinishItems : [];
+                $qtyPerUnit = [];
+                foreach ($items as $it) {
+                    $uName = $unitOptions[$it->unit] ?? '-';
+                    $qtyPerUnit[$uName] = ($qtyPerUnit[$uName] ?? 0) + (float)$it->qty;
+                }
+                $qtyParts = [];
+                foreach ($qtyPerUnit as $uName => $qVal) {
+                    $qtyParts[] = number_format($qVal, 2, '.', ',') . ' ' . $uName;
+                }
+
+                $rows[] = [
+                    $no++,
+                    $m->no ?: '-',
+                    ($memo && $memo->tanggal_pengiriman) ? Yii::$app->formatter->asDate($memo->tanggal_pengiriman) : '-',
+                    $memo ? $memo->jenisGudangName : '-',
+                    ($memo && $memo->is_resmi) ? 'Resmi' : 'Non Resmi',
+                    $memo ? $memo->customerName : '-',
+                    ($memo && $memo->no_po) ? $memo->no_po : '-',
+                    (string)count($items),
+                    !empty($qtyParts) ? implode(', ', $qtyParts) : '-',
+                    'Ex Finish',
+                ];
+            }
+
+            SimpleXlsxExporter::download([
+                [
+                    'title' => 'Pengiriman Ex Finish',
+                    'headers' => $headers,
+                    'rows' => $rows,
+                    'colStyles' => $colStyles,
+                    'colWidths' => $colWidths,
+                ],
+            ], 'rekap-pengiriman-ex-finish-' . date('Ymd-His') . '.xlsx');
+        }
+
+        $exportFilter = in_array($type, ['lokal', 'export'], true) ? $type : null;
+        $dataProvider = $searchModel->search($params, false, $exportFilter);
+        $models = $dataProvider->getModels();
+
+        if (empty($models)) {
+            Yii::$app->session->setFlash('info', 'Tidak ada data pengiriman berstatus Posted pada rentang pencarian tersebut.');
+            return $this->redirect(array_merge(['rekap-pengiriman'], $params));
+        }
+
+        $headers = [
+            '#', 'No. SJ', 'Tanggal Kirim', 'Jenis Pengiriman', 'Jenis SJ',
+            'Buyer', 'Nama Buyer (SJ)', 'No. WO', 'Total Roll', 'Total Qty', 'Status',
+        ];
+        $colStyles = [2, 2, 2, 2, 2, 3, 3, 3, 2, 3, 2];
+        $colWidths = [6, 16, 15, 16, 14, 30, 30, 26, 12, 22, 12];
+
+        $rows = [];
+        $no = 1;
+        foreach ($models as $m) {
+            /* @var $m TrnKirimBuyerHeader */
+            $wos = [];
+            foreach ($m->trnKirimBuyers as $kb) {
+                if ($kb->wo && !empty($kb->wo->no)) {
+                    $wos[$kb->wo->no] = $kb->wo->no;
+                }
+            }
+            $qtyParts = [];
+            foreach ($m->getQtyPerUnit() as $unitName => $qtyVal) {
+                $qtyParts[] = number_format($qtyVal, 2, '.', ',') . ' ' . $unitName;
+            }
+
+            $rows[] = [
+                $no++,
+                $m->no ?: '-',
+                $m->date ? Yii::$app->formatter->asDate($m->date) : '-',
+                $m->is_export ? 'Export' : 'Lokal',
+                $m->is_resmi ? 'Resmi' : 'Non Resmi',
+                $m->customer ? $m->customer->name : '-',
+                $m->nama_buyer ?: '-',
+                !empty($wos) ? implode(', ', $wos) : '-',
+                (string)$m->totalRoll,
+                !empty($qtyParts) ? implode(', ', $qtyParts) : '-',
+                TrnKirimBuyerHeader::statusOptions()[$m->status] ?? 'Posted',
+            ];
+        }
+
+        $suffix = $exportFilter ? ('-' . $exportFilter) : '';
+        $sheetTitle = $exportFilter === 'export' ? 'Pengiriman Export' : ($exportFilter === 'lokal' ? 'Pengiriman Lokal' : 'Rekap Pengiriman Posted');
+
+        SimpleXlsxExporter::download([
+            [
+                'title' => $sheetTitle,
+                'headers' => $headers,
+                'rows' => $rows,
+                'colStyles' => $colStyles,
+                'colWidths' => $colWidths,
+            ],
+        ], 'rekap-pengiriman' . $suffix . '-' . date('Ymd-His') . '.xlsx');
     }
 
     /**
