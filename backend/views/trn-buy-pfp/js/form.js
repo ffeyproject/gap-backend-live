@@ -26,3 +26,10 @@ $( "#BtnKonversi" ).click(function() {
         });*/
     }
 });
+
+$(document).on('change', '.container-items input[name$="[panjang_m]"]', function() {
+    var val = $(this).val();
+    if (val && val.indexOf(',') !== -1) {
+        $(this).val(val.replace(',', '.'));
+    }
+});

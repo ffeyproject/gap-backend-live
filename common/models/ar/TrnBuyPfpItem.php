@@ -11,7 +11,7 @@ use Yii;
  * @property int $greige_group_id
  * @property int $greige_id
  * @property int $buy_pfp_id
- * @property int $panjang_m
+ * @property float $panjang_m
  * @property string|null $note
  *
  * @property MstGreige $greige
@@ -36,7 +36,8 @@ class TrnBuyPfpItem extends \yii\db\ActiveRecord
         return [
             [['panjang_m'], 'required'],
             [['greige_group_id', 'greige_id', 'buy_pfp_id', 'panjang_m'], 'default', 'value' => null],
-            [['greige_group_id', 'greige_id', 'buy_pfp_id', 'panjang_m'], 'integer'],
+            [['greige_group_id', 'greige_id', 'buy_pfp_id'], 'integer'],
+            [['panjang_m'], 'number'],
             [['note'], 'string'],
             [['greige_id'], 'exist', 'skipOnError' => true, 'targetClass' => MstGreige::className(), 'targetAttribute' => ['greige_id' => 'id']],
             [['greige_group_id'], 'exist', 'skipOnError' => true, 'targetClass' => MstGreigeGroup::className(), 'targetAttribute' => ['greige_group_id' => 'id']],

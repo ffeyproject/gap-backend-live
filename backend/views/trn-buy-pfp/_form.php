@@ -92,7 +92,7 @@ use yii\web\View;
                         <div class="col-md-5">
                             <div class="form-group">
                                 <div class="input-group">
-                                    <input type="number" class="form-control" id="inputYard" placeholder="Panjang Dalam Yard">
+                                    <input type="number" step="any" class="form-control" id="inputYard" placeholder="Panjang Dalam Yard">
                                     <div class="input-group-addon">Yard</div>
                                 </div>
                             </div>
