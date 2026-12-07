@@ -219,16 +219,16 @@ class RekapPengirimanGudangJadiSearch extends TrnKirimBuyerHeaderSearch
     }
 
     /**
-     * Search Pengiriman Gudang Ex Finish (SuratJalanExFinish).
+     * Search Pengiriman Gudang Ex Finish (JualExFinish + relasi SuratJalanExFinish jika ada).
      * @param array $params
      * @param bool $usePagination
      * @return ActiveDataProvider
      */
     public function searchExFinish($params, $usePagination = true)
     {
-        $query = SuratJalanExFinish::find()
-            ->joinWith(['memo.customer'])
-            ->with(['memo.jualExFinishItems']);
+        $query = JualExFinish::find()
+            ->joinWith(['customer', 'pengiriman'])
+            ->with(['jualExFinishItems']);
 
         $dataProvider = new ActiveDataProvider([
             'query' => $query,
@@ -260,8 +260,15 @@ class RekapPengirimanGudangJadiSearch extends TrnKirimBuyerHeaderSearch
             }
         }
 
-        $query->andFilterWhere(['ilike', 'surat_jalan_ex_finish.no', $this->no])
-            ->andFilterWhere(['ilike', 'mst_customer.name', $this->custName]);
+        if (!empty($this->no)) {
+            $query->andWhere([
+                'or',
+                ['ilike', 'jual_ex_finish.no', $this->no],
+                ['ilike', 'surat_jalan_ex_finish.no', $this->no],
+            ]);
+        }
+
+        $query->andFilterWhere(['ilike', 'mst_customer.name', $this->custName]);
 
         if ($this->is_resmi !== null && $this->is_resmi !== '') {
             $query->andWhere(['jual_ex_finish.is_resmi' => (bool)$this->is_resmi]);
@@ -271,7 +278,7 @@ class RekapPengirimanGudangJadiSearch extends TrnKirimBuyerHeaderSearch
     }
 
     /**
-     * Hitung ringkasan total SJ, Roll, dan Qty per unit untuk SuratJalanExFinish.
+     * Hitung ringkasan total SJ, Roll, dan Qty per unit untuk JualExFinish.
      * @param ActiveDataProvider $dataProvider
      * @return array
      */
@@ -288,9 +295,9 @@ class RekapPengirimanGudangJadiSearch extends TrnKirimBuyerHeaderSearch
 
         $baseQuery = clone $dataProvider->query;
         $baseQuery->orderBy([]);
-        $memoIdsQuery = $baseQuery->select('surat_jalan_ex_finish.memo_id');
+        $jualIdsQuery = $baseQuery->select('jual_ex_finish.id');
 
-        $summary['total_sj'] = (int)(clone $baseQuery)->count('DISTINCT surat_jalan_ex_finish.id');
+        $summary['total_sj'] = (int)(clone $baseQuery)->count('DISTINCT jual_ex_finish.id');
 
         $itemStats = (new Query())
             ->select([
@@ -299,7 +306,7 @@ class RekapPengirimanGudangJadiSearch extends TrnKirimBuyerHeaderSearch
                 'total_qty' => new Expression('COALESCE(SUM(jfi.qty), 0)'),
             ])
             ->from(['jfi' => JualExFinishItem::tableName()])
-            ->where(['jfi.jual_id' => $memoIdsQuery])
+            ->where(['jfi.jual_id' => $jualIdsQuery])
             ->groupBy(['jfi.unit'])
             ->all();
 

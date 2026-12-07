@@ -216,9 +216,8 @@ class TrnKirimBuyerHeaderController extends Controller
             $no = 1;
             $unitOptions = MstGreigeGroup::unitOptions();
             foreach ($models as $m) {
-                /* @var $m \common\models\ar\SuratJalanExFinish */
-                $memo = $m->memo;
-                $items = $memo ? $memo->jualExFinishItems : [];
+                /* @var $m \common\models\ar\JualExFinish */
+                $items = $m->jualExFinishItems;
                 $qtyPerUnit = [];
                 foreach ($items as $it) {
                     $uName = $unitOptions[$it->unit] ?? '-';
@@ -229,17 +228,19 @@ class TrnKirimBuyerHeaderController extends Controller
                     $qtyParts[] = number_format($qVal, 2, '.', ',') . ' ' . $uName;
                 }
 
+                $noDoc = ($m->pengiriman && $m->pengiriman->no) ? $m->pengiriman->no : ($m->no ?: '-');
+
                 $rows[] = [
                     $no++,
-                    $m->no ?: '-',
-                    ($memo && $memo->tanggal_pengiriman) ? Yii::$app->formatter->asDate($memo->tanggal_pengiriman) : '-',
-                    $memo ? $memo->jenisGudangName : '-',
-                    ($memo && $memo->is_resmi) ? 'Resmi' : 'Non Resmi',
-                    $memo ? $memo->customerName : '-',
-                    ($memo && $memo->no_po) ? $memo->no_po : '-',
+                    $noDoc,
+                    $m->tanggal_pengiriman ? Yii::$app->formatter->asDate($m->tanggal_pengiriman) : '-',
+                    $m->jenisGudangName,
+                    $m->is_resmi ? 'Resmi' : 'Non Resmi',
+                    $m->customerName,
+                    $m->no_po ?: '-',
                     (string)count($items),
                     !empty($qtyParts) ? implode(', ', $qtyParts) : '-',
-                    'Ex Finish',
+                    $m->pengiriman ? 'Ex Finish (SJ)' : 'Jual Ex Finish',
                 ];
             }
 

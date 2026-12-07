@@ -349,8 +349,13 @@ $renderSummaryBar = function ($title, $summary, $theme = 'lokal') {
                 'template' => '{view}',
                 'buttons' => [
                     'view' => function ($url, $model) {
-                        return Html::a('<span class="glyphicon glyphicon-eye-open"></span>', ['/surat-jalan-ex-finish/view', 'id' => $model->id], [
-                            'title' => 'Detail Surat Jalan Ex Finish',
+                        /* @var $model \common\models\ar\JualExFinish */
+                        $targetUrl = $model->pengiriman
+                            ? ['/surat-jalan-ex-finish/view', 'id' => $model->pengiriman->id]
+                            : ['/jual-ex-finish/view', 'id' => $model->id];
+                        $title = $model->pengiriman ? 'Detail Surat Jalan Ex Finish' : 'Detail Penjualan Ex Finish';
+                        return Html::a('<span class="glyphicon glyphicon-eye-open"></span>', $targetUrl, [
+                            'title' => $title,
                             'target' => '_blank',
                             'data-pjax' => '0',
                         ]);
@@ -358,25 +363,33 @@ $renderSummaryBar = function ($title, $summary, $theme = 'lokal') {
                 ],
             ],
             [
-                'attribute' => 'no',
-                'label' => 'No. SJ',
+                'label' => 'No. SJ / No. Jual',
+                'format' => 'raw',
                 'hAlign' => 'center',
+                'value' => function ($data) {
+                    /* @var $data \common\models\ar\JualExFinish */
+                    if ($data->pengiriman && $data->pengiriman->no) {
+                        $sub = $data->no ? '<br><small class="text-muted">' . Html::encode($data->no) . '</small>' : '';
+                        return '<strong>' . Html::encode($data->pengiriman->no) . '</strong>' . $sub;
+                    }
+                    return $data->no ? Html::encode($data->no) : '-';
+                },
             ],
             [
                 'label' => 'Tanggal Kirim',
                 'hAlign' => 'center',
                 'format' => 'date',
                 'value' => function ($data) {
-                    /* @var $data SuratJalanExFinish */
-                    return $data->memo ? $data->memo->tanggal_pengiriman : null;
+                    /* @var $data \common\models\ar\JualExFinish */
+                    return $data->tanggal_pengiriman ?: null;
                 },
             ],
             [
                 'label' => 'Jenis Gudang',
                 'hAlign' => 'center',
                 'value' => function ($data) {
-                    /* @var $data SuratJalanExFinish */
-                    return $data->memo ? $data->memo->jenisGudangName : '-';
+                    /* @var $data \common\models\ar\JualExFinish */
+                    return $data->jenisGudangName ?: '-';
                 },
             ],
             [
@@ -384,8 +397,8 @@ $renderSummaryBar = function ($title, $summary, $theme = 'lokal') {
                 'format' => 'raw',
                 'hAlign' => 'center',
                 'value' => function ($data) {
-                    /* @var $data SuratJalanExFinish */
-                    return ($data->memo && $data->memo->is_resmi)
+                    /* @var $data \common\models\ar\JualExFinish */
+                    return $data->is_resmi
                         ? '<span class="label label-info">Resmi</span>'
                         : '<span class="label label-warning">Non Resmi</span>';
                 },
@@ -393,15 +406,15 @@ $renderSummaryBar = function ($title, $summary, $theme = 'lokal') {
             [
                 'label' => 'Buyer',
                 'value' => function ($data) {
-                    /* @var $data SuratJalanExFinish */
-                    return $data->memo ? $data->memo->customerName : '-';
+                    /* @var $data \common\models\ar\JualExFinish */
+                    return $data->customerName ?: '-';
                 },
             ],
             [
                 'label' => 'No. PO',
                 'value' => function ($data) {
-                    /* @var $data SuratJalanExFinish */
-                    return ($data->memo && $data->memo->no_po) ? $data->memo->no_po : '-';
+                    /* @var $data \common\models\ar\JualExFinish */
+                    return $data->no_po ?: '-';
                 },
             ],
             [
@@ -409,8 +422,8 @@ $renderSummaryBar = function ($title, $summary, $theme = 'lokal') {
                 'format' => 'raw',
                 'hAlign' => 'center',
                 'value' => function ($data) {
-                    /* @var $data SuratJalanExFinish */
-                    $items = $data->memo ? $data->memo->jualExFinishItems : [];
+                    /* @var $data \common\models\ar\JualExFinish */
+                    $items = $data->jualExFinishItems;
                     $roll = count($items);
                     return $roll > 0 ? '<strong>' . Yii::$app->formatter->asDecimal($roll, 0) . '</strong> <small class="text-muted">Roll</small>' : '-';
                 },
@@ -420,8 +433,8 @@ $renderSummaryBar = function ($title, $summary, $theme = 'lokal') {
                 'format' => 'raw',
                 'hAlign' => 'right',
                 'value' => function ($data) {
-                    /* @var $data SuratJalanExFinish */
-                    $items = $data->memo ? $data->memo->jualExFinishItems : [];
+                    /* @var $data \common\models\ar\JualExFinish */
+                    $items = $data->jualExFinishItems;
                     if (empty($items)) {
                         return '-';
                     }
@@ -442,8 +455,12 @@ $renderSummaryBar = function ($title, $summary, $theme = 'lokal') {
                 'label' => 'Status',
                 'hAlign' => 'center',
                 'format' => 'raw',
-                'value' => function () {
-                    return '<span class="label label-warning">Ex Finish</span>';
+                'value' => function ($data) {
+                    /* @var $data \common\models\ar\JualExFinish */
+                    if ($data->pengiriman) {
+                        return '<span class="label label-warning">Ex Finish (SJ)</span>';
+                    }
+                    return '<span class="label label-info">Jual Ex Finish</span>';
                 },
             ],
         ],
