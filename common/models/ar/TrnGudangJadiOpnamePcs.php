@@ -409,6 +409,18 @@ class TrnGudangJadiOpnamePcs extends \yii\db\ActiveRecord
     /**
      * @return string
      */
+    public function getDesign()
+    {
+        $wo = $this->getWo();
+        if ($wo && $wo->mo && !empty($wo->mo->design)) {
+            return $wo->mo->design;
+        }
+        return '-';
+    }
+
+    /**
+     * @return string
+     */
     public function getMarketingName()
     {
         $wo = $this->getWo();
@@ -426,6 +438,18 @@ class TrnGudangJadiOpnamePcs extends \yii\db\ActiveRecord
         $wo = $this->getWo();
         if ($wo && $wo->mo && $wo->mo->scGreige && $wo->mo->scGreige->sc && $wo->mo->scGreige->sc->cust) {
             return $wo->mo->scGreige->sc->cust->name;
+        }
+        return '-';
+    }
+
+    /**
+     * @return string
+     */
+    public function getCustomerCode()
+    {
+        $wo = $this->getWo();
+        if ($wo && $wo->mo && $wo->mo->scGreige && $wo->mo->scGreige->sc && $wo->mo->scGreige->sc->cust && !empty($wo->mo->scGreige->sc->cust->cust_no)) {
+            return $wo->mo->scGreige->sc->cust->cust_no;
         }
         return '-';
     }

@@ -12,6 +12,11 @@ use yii\helpers\Url;
 /* @var $statusFilter string */
 /* @var $locsFilter string */
 /* @var $jenisProsesFilter string */
+/* @var $artikelFilter string */
+/* @var $designFilter string */
+/* @var $colorFilter string */
+/* @var $buyerFilter string */
+/* @var $isSearched bool */
 /* @var $items TrnGudangJadiOpnamePcs[] */
 /* @var $totalPcs int */
 /* @var $totalQty float */
@@ -85,13 +90,14 @@ $this->params['breadcrumbs'][] = $this->title;
 
 <div class="stok-opname-packing-list">
     <div class="panel panel-default hidden-print">
-        <div class="panel-heading"><strong><i class="fa fa-filter"></i> Filter Packing List Stok Opname (Pilih Motif)</strong></div>
+        <div class="panel-heading"><strong><i class="fa fa-filter"></i> Filter Packing List Stok Opname</strong></div>
         <div class="panel-body">
             <?= Html::beginForm(['packing-list'], 'get') ?>
+            <?= Html::hiddenInput('search', '1') ?>
             <div class="row">
                 <div class="col-md-5">
                     <div class="form-group">
-                        <label class="control-label">Motif / Kain <span class="text-danger">*</span></label>
+                        <label class="control-label">Motif / Kain</label>
                         <?= Select2::widget([
                             'name' => 'motif',
                             'value' => $selectedMotifs,
@@ -155,6 +161,48 @@ $this->params['breadcrumbs'][] = $this->title;
                 </div>
             </div>
 
+            <div class="row">
+                <div class="col-md-3">
+                    <div class="form-group">
+                        <label class="control-label">Nama Artikel</label>
+                        <?= Html::textInput('artikel', $artikelFilter, [
+                            'class' => 'form-control',
+                            'placeholder' => 'Cari nama artikel ...',
+                        ]) ?>
+                    </div>
+                </div>
+
+                <div class="col-md-3">
+                    <div class="form-group">
+                        <label class="control-label">Kode Design</label>
+                        <?= Html::textInput('design', $designFilter, [
+                            'class' => 'form-control',
+                            'placeholder' => 'Cari kode design ...',
+                        ]) ?>
+                    </div>
+                </div>
+
+                <div class="col-md-3">
+                    <div class="form-group">
+                        <label class="control-label">Warna</label>
+                        <?= Html::textInput('color', $colorFilter, [
+                            'class' => 'form-control',
+                            'placeholder' => 'Cari warna (boleh kosong) ...',
+                        ]) ?>
+                    </div>
+                </div>
+
+                <div class="col-md-3">
+                    <div class="form-group">
+                        <label class="control-label">Nama Buyer</label>
+                        <?= Html::textInput('buyer', $buyerFilter, [
+                            'class' => 'form-control',
+                            'placeholder' => 'Cari nama buyer (boleh kosong) ...',
+                        ]) ?>
+                    </div>
+                </div>
+            </div>
+
             <div class="form-group" style="margin-bottom: 0;">
                 <?= Html::submitButton('<i class="glyphicon glyphicon-search"></i> Search', ['class' => 'btn btn-primary']) ?>
                 <?= Html::a('<i class="glyphicon glyphicon-refresh"></i> Reset', ['packing-list'], ['class' => 'btn btn-default']) ?>
@@ -163,9 +211,9 @@ $this->params['breadcrumbs'][] = $this->title;
         </div>
     </div>
 
-    <?php if (empty($selectedMotifs)): ?>
+    <?php if (!$isSearched): ?>
         <div class="alert alert-info">
-            <i class="fa fa-info-circle"></i> Silakan pilih <strong>Motif / Kain</strong> terlebih dahulu lalu klik <strong>Search</strong> untuk menampilkan data Packing List (Pcs, Qty, Grading, dan Jumlah Total).
+            <i class="fa fa-info-circle"></i> Silakan isi filter pencarian (<strong>Motif / Kain</strong>, <strong>Nama Artikel</strong>, <strong>Kode Design</strong>, <strong>Warna</strong>, atau <strong>Nama Buyer</strong> — boleh dikosongkan sebagian) lalu klik <strong>Search</strong> untuk menampilkan data Packing List.
         </div>
     <?php else: ?>
         <!-- Ringkasan Pcs, Qty & Grading -->
@@ -228,14 +276,45 @@ $this->params['breadcrumbs'][] = $this->title;
         <div class="box box-primary">
             <div class="box-header with-border">
                 <h3 class="box-title">
-                    <i class="fa fa-list-alt"></i> Packing List Stok Opname — Motif:
-                    <strong><?= Html::encode(implode(', ', $selectedMotifs)) ?></strong>
+                    <i class="fa fa-list-alt"></i> Packing List Stok Opname
+                    <?php
+                    $titleParts = [];
+                    if (!empty($selectedMotifs)) {
+                        $titleParts[] = 'Motif: ' . implode(', ', $selectedMotifs);
+                    }
+                    if ($artikelFilter !== '') {
+                        $titleParts[] = 'Artikel: ' . $artikelFilter;
+                    }
+                    if ($designFilter !== '') {
+                        $titleParts[] = 'Design: ' . $designFilter;
+                    }
+                    if ($colorFilter !== '') {
+                        $titleParts[] = 'Warna: ' . $colorFilter;
+                    }
+                    if ($buyerFilter !== '') {
+                        $titleParts[] = 'Buyer: ' . $buyerFilter;
+                    }
+                    if (!empty($titleParts)) {
+                        echo ' — <strong>' . Html::encode(implode(' | ', $titleParts)) . '</strong>';
+                    }
+                    ?>
                 </h3>
                 <div class="box-tools pull-right hidden-print">
                     <?php if (!empty($items)): ?>
                         <?= Html::a(
                             '<i class="fa fa-file-excel-o"></i> Export Excel',
-                            ['packing-list-export', 'motif' => $selectedMotifs, 'jenis_proses' => $jenisProsesFilter, 'status' => $statusFilter, 'locs_code' => $locsFilter],
+                            [
+                                'packing-list-export',
+                                'search' => 1,
+                                'motif' => $selectedMotifs,
+                                'artikel' => $artikelFilter,
+                                'design' => $designFilter,
+                                'color' => $colorFilter,
+                                'buyer' => $buyerFilter,
+                                'jenis_proses' => $jenisProsesFilter,
+                                'status' => $statusFilter,
+                                'locs_code' => $locsFilter,
+                            ],
                             ['class' => 'btn btn-success btn-sm']
                         ) ?>
                         <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">
@@ -272,8 +351,11 @@ $this->params['breadcrumbs'][] = $this->title;
                             <th class="text-center">Kode Opname</th>
                             <th class="text-center">QR Code</th>
                             <th class="text-center">No. WO</th>
+                            <th class="text-center">Code Customer</th>
+                            <th>Nama Buyer</th>
                             <th>Motif / Kain</th>
                             <th>Artikel</th>
+                            <th>Kode Design</th>
                             <th>Color</th>
                             <th class="text-center">Lokasi</th>
                             <th class="text-center">Grading</th>
@@ -293,18 +375,21 @@ $this->params['breadcrumbs'][] = $this->title;
                                 <th><input type="text" class="form-control input-sm pl-col-filter" data-col="6" placeholder="Cari..."></th>
                                 <th><input type="text" class="form-control input-sm pl-col-filter" data-col="7" placeholder="Cari..."></th>
                                 <th><input type="text" class="form-control input-sm pl-col-filter" data-col="8" placeholder="Cari..."></th>
-                                <th></th>
+                                <th><input type="text" class="form-control input-sm pl-col-filter" data-col="9" placeholder="Cari..."></th>
                                 <th><input type="text" class="form-control input-sm pl-col-filter" data-col="10" placeholder="Cari..."></th>
                                 <th><input type="text" class="form-control input-sm pl-col-filter" data-col="11" placeholder="Cari..."></th>
-                                <th><input type="text" class="form-control input-sm pl-col-filter" data-col="12" placeholder="Cari..."></th>
+                                <th></th>
+                                <th><input type="text" class="form-control input-sm pl-col-filter" data-col="13" placeholder="Cari..."></th>
+                                <th><input type="text" class="form-control input-sm pl-col-filter" data-col="14" placeholder="Cari..."></th>
+                                <th><input type="text" class="form-control input-sm pl-col-filter" data-col="15" placeholder="Cari..."></th>
                             </tr>
                         <?php endif; ?>
                     </thead>
                     <tbody>
                         <?php if (empty($items)): ?>
                             <tr>
-                                <td colspan="13" class="text-center text-muted" style="padding: 20px;">
-                                    Tidak ada data stok opname untuk motif yang dipilih.
+                                <td colspan="16" class="text-center text-muted" style="padding: 20px;">
+                                    Tidak ada data stok opname untuk filter yang dipilih.
                                 </td>
                             </tr>
                         <?php else: ?>
@@ -316,8 +401,11 @@ $this->params['breadcrumbs'][] = $this->title;
                                     <td class="text-center"><?= Html::encode($item->opname_code ?: '-') ?></td>
                                     <td class="text-center"><?= Html::encode($item->qr_code ?: '-') ?></td>
                                     <td class="text-center"><?= Html::encode($item->woNo ?: '-') ?></td>
+                                    <td class="text-center"><?= Html::encode($item->customerCode ?: '-') ?></td>
+                                    <td><?= Html::encode($item->customerName ?: '-') ?></td>
                                     <td><?= Html::encode($item->motif ?: '-') ?></td>
                                     <td><?= Html::encode($item->artikel ?: '-') ?></td>
+                                    <td><?= Html::encode($item->design ?: '-') ?></td>
                                     <td><?= Html::encode($item->color ?: '-') ?></td>
                                     <td class="text-center"><?= Html::encode($item->locs_code ?: '-') ?></td>
                                     <td class="text-center"><span class="label label-info"><?= Html::encode($item->gradeName ?: '-') ?></span></td>
@@ -328,7 +416,7 @@ $this->params['breadcrumbs'][] = $this->title;
                                 </tr>
                             <?php endforeach; ?>
                             <tr id="pl-no-match-row" style="display: none;">
-                                <td colspan="13" class="text-center text-muted" style="padding: 20px;">
+                                <td colspan="16" class="text-center text-muted" style="padding: 20px;">
                                     Tidak ada data yang cocok dengan pencarian.
                                 </td>
                             </tr>
@@ -337,7 +425,7 @@ $this->params['breadcrumbs'][] = $this->title;
                     <?php if (!empty($items)): ?>
                         <tfoot>
                             <tr class="info" style="font-weight: bold; font-size: 16px;">
-                                <td colspan="9" class="text-right">JUMLAH TOTAL:</td>
+                                <td colspan="12" class="text-right">JUMLAH TOTAL:</td>
                                 <td class="text-center" id="pl-total-pcs"><?= number_format($totalPcs, 0, ',', '.') ?> Pcs</td>
                                 <td class="text-right" id="pl-total-qty"><?= number_format($totalQty, 2, ',', '.') ?></td>
                                 <td colspan="2" id="pl-total-units">

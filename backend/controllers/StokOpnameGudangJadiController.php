@@ -457,6 +457,19 @@ class StokOpnameGudangJadiController extends Controller
         $statusFilter = array_key_exists('status', $queryParams) ? $queryParams['status'] : TrnGudangJadiOpnamePcs::STATUS_STOCK;
         $locsFilter = trim((string)Yii::$app->request->get('locs_code', ''));
         $jenisProsesFilter = Yii::$app->request->get('jenis_proses', '');
+        $artikelFilter = trim((string)Yii::$app->request->get('artikel', ''));
+        $designFilter = trim((string)Yii::$app->request->get('design', ''));
+        $colorFilter = trim((string)Yii::$app->request->get('color', ''));
+        $buyerFilter = trim((string)Yii::$app->request->get('buyer', ''));
+
+        $hasAnyFilter = !empty($selectedMotifs)
+            || $artikelFilter !== ''
+            || $designFilter !== ''
+            || $colorFilter !== ''
+            || $buyerFilter !== ''
+            || ($jenisProsesFilter !== '' && $jenisProsesFilter !== null)
+            || $locsFilter !== '';
+        $isSearched = $hasAnyFilter || isset($queryParams['search']);
 
         $items = [];
         $totalPcs = 0;
@@ -464,22 +477,64 @@ class StokOpnameGudangJadiController extends Controller
         $qtyByUnit = [];
         $gradeSummary = [];
 
-        if (!empty($selectedMotifs)) {
+        if ($isSearched) {
             $query = TrnGudangJadiOpnamePcs::find()
                 ->alias('t')
-                ->with(['gudangJadi.wo.scGreige', 'gudangJadi.wo.mo.scGreige'])
+                ->with(['gudangJadi.wo.scGreige', 'gudangJadi.wo.mo.scGreige.sc.cust'])
                 ->leftJoin(['gj' => 'trn_gudang_jadi'], 't.id_trn_gudang_jadi = gj.id')
                 ->leftJoin(['wo' => 'trn_wo'], 'gj.wo_id = wo.id')
                 ->leftJoin(['g_mst' => 'mst_greige'], 'wo.greige_id = g_mst.id')
                 ->leftJoin(['mo' => 'trn_mo'], 'wo.mo_id = mo.id')
                 ->leftJoin(['sc_g' => 'trn_sc_greige'], 'mo.sc_greige_id = sc_g.id')
+                ->leftJoin(['sc' => 'trn_sc'], 'sc_g.sc_id = sc.id')
+                ->leftJoin(['cust' => 'mst_customer'], 'sc.cust_id = cust.id')
                 ->leftJoin(['g_group' => 'mst_greige_group'], 'sc_g.greige_group_id = g_group.id');
 
-            $motifOr = ['or', ['in', new \yii\db\Expression("COALESCE(g_group.nama_kain, g_mst.nama_kain, '')"), $selectedMotifs]];
-            foreach ($selectedMotifs as $mName) {
-                $motifOr[] = ['ilike', 't.qr_code_desc', $mName];
+            if (!empty($selectedMotifs)) {
+                $motifOr = ['or', ['in', new \yii\db\Expression("COALESCE(g_group.nama_kain, g_mst.nama_kain, '')"), $selectedMotifs]];
+                foreach ($selectedMotifs as $mName) {
+                    $motifOr[] = ['ilike', 't.qr_code_desc', $mName];
+                }
+                $query->andWhere($motifOr);
             }
-            $query->andWhere($motifOr);
+
+            if ($artikelFilter !== '') {
+                $query->andWhere([
+                    'or',
+                    ['ilike', "COALESCE(mo.article, '')", $artikelFilter],
+                    ['ilike', "COALESCE(sc_g.artikel_sc, '')", $artikelFilter],
+                ]);
+            }
+
+            if ($designFilter !== '') {
+                $query->andWhere(['ilike', "COALESCE(mo.design, '')", $designFilter]);
+            }
+
+            if ($buyerFilter !== '') {
+                $query->andWhere(['ilike', "COALESCE(cust.name, '')", $buyerFilter]);
+            }
+
+            if ($colorFilter !== '') {
+                $query->andWhere([
+                    'or',
+                    ['ilike', "COALESCE(gj.color, '')", $colorFilter],
+                    ['ilike', 't.qr_code_desc', $colorFilter],
+                    ['ilike', 't.qr_code', $colorFilter],
+                    ['exists', (new \yii\db\Query())
+                        ->select(new \yii\db\Expression('1'))
+                        ->from(['mkl' => 'inspecting_mkl_bj'])
+                        ->leftJoin(['mc' => 'trn_mo_color'], 'mkl.wo_color_id = mc.id')
+                        ->where('mkl.no = gj.source_ref')
+                        ->andWhere(['ilike', 'mc.color', $colorFilter])
+                    ],
+                    ['exists', (new \yii\db\Query())
+                        ->select(new \yii\db\Expression('1'))
+                        ->from(['ins' => 'trn_inspecting'])
+                        ->where('ins.no = gj.source_ref')
+                        ->andWhere(['ilike', 'ins.kombinasi', $colorFilter])
+                    ],
+                ]);
+            }
 
             if ($statusFilter !== '' && $statusFilter !== null) {
                 $query->andWhere(['t.status' => (int)$statusFilter]);
@@ -518,6 +573,11 @@ class StokOpnameGudangJadiController extends Controller
             'statusFilter' => $statusFilter,
             'locsFilter' => $locsFilter,
             'jenisProsesFilter' => $jenisProsesFilter,
+            'artikelFilter' => $artikelFilter,
+            'designFilter' => $designFilter,
+            'colorFilter' => $colorFilter,
+            'buyerFilter' => $buyerFilter,
+            'isSearched' => $isSearched,
             'items' => $items,
             'totalPcs' => $totalPcs,
             'totalQty' => $totalQty,
@@ -541,27 +601,81 @@ class StokOpnameGudangJadiController extends Controller
         $statusFilter = array_key_exists('status', $queryParams) ? $queryParams['status'] : TrnGudangJadiOpnamePcs::STATUS_STOCK;
         $locsFilter = trim((string)Yii::$app->request->get('locs_code', ''));
         $jenisProsesFilter = Yii::$app->request->get('jenis_proses', '');
+        $artikelFilter = trim((string)Yii::$app->request->get('artikel', ''));
+        $designFilter = trim((string)Yii::$app->request->get('design', ''));
+        $colorFilter = trim((string)Yii::$app->request->get('color', ''));
+        $buyerFilter = trim((string)Yii::$app->request->get('buyer', ''));
 
-        if (empty($selectedMotifs)) {
-            Yii::$app->session->setFlash('warning', 'Silakan pilih Motif terlebih dahulu sebelum export Excel.');
+        $hasAnyFilter = !empty($selectedMotifs)
+            || $artikelFilter !== ''
+            || $designFilter !== ''
+            || $colorFilter !== ''
+            || $buyerFilter !== ''
+            || ($jenisProsesFilter !== '' && $jenisProsesFilter !== null)
+            || $locsFilter !== '';
+
+        if (!$hasAnyFilter && !isset($queryParams['search'])) {
+            Yii::$app->session->setFlash('warning', 'Silakan isi minimal satu filter pencarian terlebih dahulu sebelum export Excel.');
             return $this->redirect(['packing-list']);
         }
 
         $query = TrnGudangJadiOpnamePcs::find()
             ->alias('t')
-            ->with(['gudangJadi.wo.scGreige', 'gudangJadi.wo.mo.scGreige'])
+            ->with(['gudangJadi.wo.scGreige', 'gudangJadi.wo.mo.scGreige.sc.cust'])
             ->leftJoin(['gj' => 'trn_gudang_jadi'], 't.id_trn_gudang_jadi = gj.id')
             ->leftJoin(['wo' => 'trn_wo'], 'gj.wo_id = wo.id')
             ->leftJoin(['g_mst' => 'mst_greige'], 'wo.greige_id = g_mst.id')
             ->leftJoin(['mo' => 'trn_mo'], 'wo.mo_id = mo.id')
             ->leftJoin(['sc_g' => 'trn_sc_greige'], 'mo.sc_greige_id = sc_g.id')
+            ->leftJoin(['sc' => 'trn_sc'], 'sc_g.sc_id = sc.id')
+            ->leftJoin(['cust' => 'mst_customer'], 'sc.cust_id = cust.id')
             ->leftJoin(['g_group' => 'mst_greige_group'], 'sc_g.greige_group_id = g_group.id');
 
-        $motifOr = ['or', ['in', new \yii\db\Expression("COALESCE(g_group.nama_kain, g_mst.nama_kain, '')"), $selectedMotifs]];
-        foreach ($selectedMotifs as $mName) {
-            $motifOr[] = ['ilike', 't.qr_code_desc', $mName];
+        if (!empty($selectedMotifs)) {
+            $motifOr = ['or', ['in', new \yii\db\Expression("COALESCE(g_group.nama_kain, g_mst.nama_kain, '')"), $selectedMotifs]];
+            foreach ($selectedMotifs as $mName) {
+                $motifOr[] = ['ilike', 't.qr_code_desc', $mName];
+            }
+            $query->andWhere($motifOr);
         }
-        $query->andWhere($motifOr);
+
+        if ($artikelFilter !== '') {
+            $query->andWhere([
+                'or',
+                ['ilike', "COALESCE(mo.article, '')", $artikelFilter],
+                ['ilike', "COALESCE(sc_g.artikel_sc, '')", $artikelFilter],
+            ]);
+        }
+
+        if ($designFilter !== '') {
+            $query->andWhere(['ilike', "COALESCE(mo.design, '')", $designFilter]);
+        }
+
+        if ($buyerFilter !== '') {
+            $query->andWhere(['ilike', "COALESCE(cust.name, '')", $buyerFilter]);
+        }
+
+        if ($colorFilter !== '') {
+            $query->andWhere([
+                'or',
+                ['ilike', "COALESCE(gj.color, '')", $colorFilter],
+                ['ilike', 't.qr_code_desc', $colorFilter],
+                ['ilike', 't.qr_code', $colorFilter],
+                ['exists', (new \yii\db\Query())
+                    ->select(new \yii\db\Expression('1'))
+                    ->from(['mkl' => 'inspecting_mkl_bj'])
+                    ->leftJoin(['mc' => 'trn_mo_color'], 'mkl.wo_color_id = mc.id')
+                    ->where('mkl.no = gj.source_ref')
+                    ->andWhere(['ilike', 'mc.color', $colorFilter])
+                ],
+                ['exists', (new \yii\db\Query())
+                    ->select(new \yii\db\Expression('1'))
+                    ->from(['ins' => 'trn_inspecting'])
+                    ->where('ins.no = gj.source_ref')
+                    ->andWhere(['ilike', 'ins.kombinasi', $colorFilter])
+                ],
+            ]);
+        }
 
         if ($statusFilter !== '' && $statusFilter !== null) {
             $query->andWhere(['t.status' => (int)$statusFilter]);
@@ -577,13 +691,24 @@ class StokOpnameGudangJadiController extends Controller
         $items = $query->all();
 
         if (empty($items)) {
-            Yii::$app->session->setFlash('info', 'Tidak ada data untuk Motif yang dipilih.');
-            return $this->redirect(['packing-list', 'motif' => $selectedMotifs, 'status' => $statusFilter, 'locs_code' => $locsFilter, 'jenis_proses' => $jenisProsesFilter]);
+            Yii::$app->session->setFlash('info', 'Tidak ada data untuk filter yang dipilih.');
+            return $this->redirect([
+                'packing-list',
+                'search' => 1,
+                'motif' => $selectedMotifs,
+                'artikel' => $artikelFilter,
+                'design' => $designFilter,
+                'color' => $colorFilter,
+                'buyer' => $buyerFilter,
+                'status' => $statusFilter,
+                'locs_code' => $locsFilter,
+                'jenis_proses' => $jenisProsesFilter,
+            ]);
         }
 
-        $headers = ['#', 'Kode Opname', 'QR Code', 'No. WO', 'Motif / Kain', 'Artikel', 'Color', 'Lokasi', 'Grading', 'Pcs', 'Qty', 'Satuan', 'Status'];
-        $colStyles = [2, 2, 2, 2, 3, 3, 3, 2, 2, 2, 4, 2, 2];
-        $colWidths = [6, 16, 22, 18, 28, 22, 22, 14, 14, 8, 14, 12, 14];
+        $headers = ['#', 'Kode Opname', 'QR Code', 'No. WO', 'Code Customer', 'Nama Buyer', 'Motif / Kain', 'Artikel', 'Kode Design', 'Color', 'Lokasi', 'Grading', 'Pcs', 'Qty', 'Satuan', 'Status'];
+        $colStyles = [2, 2, 2, 2, 2, 3, 3, 3, 2, 3, 2, 2, 2, 4, 2, 2];
+        $colWidths = [6, 16, 22, 18, 16, 24, 28, 22, 18, 22, 14, 14, 8, 14, 12, 14];
 
         $rows = [];
         $no = 1;
@@ -594,8 +719,11 @@ class StokOpnameGudangJadiController extends Controller
                 $item->opname_code ?: '-',
                 $item->qr_code ?: '-',
                 $item->woNo ?: '-',
+                $item->customerCode ?: '-',
+                $item->customerName ?: '-',
                 $item->motif ?: '-',
                 $item->artikel ?: '-',
+                $item->design ?: '-',
                 $item->color ?: '-',
                 $item->locs_code ?: '-',
                 $item->gradeName ?: '-',

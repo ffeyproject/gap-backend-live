@@ -190,21 +190,219 @@ $gridColumns[] = [
     </div>
 
     <?php if (!empty($listRak)): ?>
+        <?php
+        $rakGroups = [];
+        $rakGroupMap = [];
+        foreach ($listRak as $rak) {
+            $rakUpper = strtoupper(trim($rak));
+            if (strpos($rakUpper, 'DEPAN') === 0) {
+                $grp = 'DEPAN';
+            } elseif (strpos($rakUpper, 'SAMPING') === 0) {
+                $grp = 'SAMPING';
+            } elseif (strpos($rakUpper, 'T-') === 0) {
+                $grp = 'T-';
+            } elseif (preg_match('/^([A-Z]{2})/', $rakUpper, $m)) {
+                $grp = $m[1];
+            } else {
+                $grp = 'Lainnya';
+            }
+            $rakGroups[$grp] = ($rakGroups[$grp] ?? 0) + 1;
+            $rakGroupMap[$rak] = $grp;
+        }
+        $activeLocFilter = trim((string)$searchModel->locs_code);
+        ?>
+        <style>
+            .rak-panel {
+                background: #ffffff;
+                border: 1px solid #e2e8f0;
+                border-top: 3px solid #00a65a;
+                border-radius: 8px;
+                box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+                overflow: hidden;
+            }
+            .rak-panel-header {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                justify-content: space-between;
+                gap: 10px;
+                padding: 10px 14px;
+                background: #ffffff;
+                border-bottom: 1px solid #eef2f6;
+            }
+            .rak-panel-title {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                font-size: 14px;
+                font-weight: 700;
+                color: #1e293b;
+                margin: 0;
+            }
+            .rak-count-badge {
+                background: #e6f7f5;
+                color: #0f766e;
+                border: 1px solid #99f6e4;
+                border-radius: 999px;
+                padding: 2px 10px;
+                font-size: 12px;
+                font-weight: 700;
+            }
+            .rak-toolbar {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+            }
+            .rak-search-wrap {
+                position: relative;
+                width: 220px;
+            }
+            .rak-search-wrap i {
+                position: absolute;
+                left: 10px;
+                top: 50%;
+                transform: translateY(-50%);
+                color: #94a3b8;
+                font-size: 12px;
+            }
+            .rak-search-input {
+                width: 100%;
+                height: 30px;
+                padding: 4px 10px 4px 28px;
+                font-size: 12px;
+                border: 1px solid #cbd5e1;
+                border-radius: 6px;
+                outline: none;
+                transition: border-color 0.15s ease, box-shadow 0.15s ease;
+            }
+            .rak-search-input:focus {
+                border-color: #0d9488;
+                box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.12);
+            }
+            .rak-group-tabs {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 5px;
+                padding: 8px 14px;
+                background: #f8fafc;
+                border-bottom: 1px solid #eef2f6;
+            }
+            .rak-group-btn {
+                border: 1px solid #e2e8f0;
+                background: #ffffff;
+                color: #475569;
+                border-radius: 6px;
+                padding: 3px 9px;
+                font-size: 11px;
+                font-weight: 600;
+                cursor: pointer;
+                transition: all 0.15s ease;
+            }
+            .rak-group-btn:hover {
+                border-color: #14b8a6;
+                color: #0f766e;
+                background: #f0fdfa;
+            }
+            .rak-group-btn.active {
+                background: #0d9488;
+                border-color: #0d9488;
+                color: #ffffff;
+            }
+            .rak-grid-scroll {
+                max-height: 220px;
+                overflow-y: auto;
+                padding: 12px 14px;
+                background: #fafbfc;
+            }
+            .rak-grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+                gap: 7px;
+            }
+            .rak-chip {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                padding: 6px 10px;
+                background: #ffffff;
+                border: 1px solid #e2e8f0;
+                border-radius: 6px;
+                color: #334155;
+                font-size: 12px;
+                font-weight: 600;
+                font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+                cursor: pointer;
+                transition: all 0.15s ease;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .rak-chip i {
+                color: #14b8a6;
+                font-size: 11px;
+                flex-shrink: 0;
+            }
+            .rak-chip span {
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .rak-chip:hover {
+                background: #f0fdfa;
+                border-color: #14b8a6;
+                color: #0f766e;
+                transform: translateY(-1px);
+                box-shadow: 0 2px 4px rgba(13, 148, 136, 0.12);
+            }
+            .rak-chip.active {
+                background: #0d9488;
+                border-color: #0d9488;
+                color: #ffffff;
+            }
+            .rak-chip.active i {
+                color: #ffffff;
+            }
+        </style>
         <div class="collapse in" id="listRakCollapse" style="margin-bottom: 15px;">
-            <div class="box box-solid box-default" style="margin-bottom: 0; border: 1px solid #00a65a33;">
-                <div class="box-header with-border" style="padding: 6px 12px; background-color: #f4f8fa;">
-                    <h3 class="box-title" style="font-size: 13px; font-weight: bold;">
-                        <i class="fa fa-map-marker text-teal"></i> Daftar Nama Rak / Lokasi (<?= count($listRak) ?> Rak)
+            <div class="rak-panel">
+                <div class="rak-panel-header">
+                    <h3 class="rak-panel-title">
+                        <i class="fa fa-map-marker" style="color: #0d9488;"></i>
+                        <span>Daftar Nama Rak / Lokasi</span>
+                        <span class="rak-count-badge" id="rak-visible-count"><?= count($listRak) ?> Rak</span>
                     </h3>
-                    <div class="box-tools pull-right">
-                        <button type="button" class="btn btn-box-tool" data-toggle="collapse" data-target="#listRakCollapse" title="Sembunyikan / Tampilkan"><i class="fa fa-minus"></i></button>
+                    <div class="rak-toolbar">
+                        <div class="rak-search-wrap">
+                            <i class="fa fa-search"></i>
+                            <input type="text" id="rak-quick-search" class="rak-search-input" placeholder="Cari kode rak...">
+                        </div>
+                        <button type="button" class="btn btn-default btn-xs" data-toggle="collapse" data-target="#listRakCollapse" title="Sembunyikan / Tampilkan" style="height: 30px; padding: 0 9px;">
+                            <i class="fa fa-minus"></i>
+                        </button>
                     </div>
                 </div>
-                <div class="box-body" style="padding: 8px 12px;">
-                    <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+                <div class="rak-group-tabs">
+                    <button type="button" class="rak-group-btn active" data-group="ALL">Semua (<?= count($listRak) ?>)</button>
+                    <?php foreach ($rakGroups as $grpName => $grpCount): ?>
+                        <button type="button" class="rak-group-btn" data-group="<?= Html::encode($grpName) ?>">
+                            <?= Html::encode($grpName) ?> (<?= $grpCount ?>)
+                        </button>
+                    <?php endforeach; ?>
+                </div>
+                <div class="rak-grid-scroll">
+                    <div class="rak-grid" id="rak-chip-grid">
                         <?php foreach ($listRak as $rak): ?>
-                            <span class="label label-info" style="font-size: 12px; padding: 4px 8px; font-family: monospace;"><?= Html::encode($rak) ?></span>
+                            <?php $isActiveRak = ($activeLocFilter !== '' && strcasecmp($activeLocFilter, $rak) === 0); ?>
+                            <div class="rak-chip<?= $isActiveRak ? ' active' : '' ?>"
+                                 data-rak="<?= Html::encode($rak) ?>"
+                                 data-group="<?= Html::encode($rakGroupMap[$rak]) ?>"
+                                 title="Klik untuk filter tabel berdasarkan rak <?= Html::encode($rak) ?>">
+                                <i class="fa fa-archive"></i>
+                                <span><?= Html::encode($rak) ?></span>
+                            </div>
                         <?php endforeach; ?>
+                    </div>
+                    <div id="rak-empty-msg" class="text-center text-muted" style="display: none; padding: 16px; font-size: 12px;">
+                        Tidak ada rak yang cocok dengan pencarian.
                     </div>
                 </div>
             </div>
@@ -713,6 +911,48 @@ $(document).on('click', '#btn-sync-color', function(e) {
 });
 
 window.syncMoveButtonBadge();
+
+var currentRakGroup = 'ALL';
+function filterRakChips() {
+    var term = ($('#rak-quick-search').val() || '').toLowerCase().trim();
+    var visible = 0;
+    $('#rak-chip-grid .rak-chip').each(function() {
+        var \$chip = $(this);
+        var rakName = String(\$chip.data('rak') || '').toLowerCase();
+        var grp = String(\$chip.data('group') || '');
+        var matchGroup = (currentRakGroup === 'ALL' || grp === currentRakGroup);
+        var matchTerm = (term === '' || rakName.indexOf(term) !== -1);
+        if (matchGroup && matchTerm) {
+            \$chip.show();
+            visible++;
+        } else {
+            \$chip.hide();
+        }
+    });
+    $('#rak-empty-msg').toggle(visible === 0);
+    $('#rak-visible-count').text(visible + ' Rak');
+}
+
+$(document).on('input', '#rak-quick-search', filterRakChips);
+$(document).on('click', '.rak-group-btn', function() {
+    $('.rak-group-btn').removeClass('active');
+    $(this).addClass('active');
+    currentRakGroup = String($(this).data('group') || 'ALL');
+    filterRakChips();
+});
+$(document).on('click', '#rak-chip-grid .rak-chip', function() {
+    var \$chip = $(this);
+    var rak = String(\$chip.data('rak') || '');
+    var \$locInput = $('input[name="TrnGudangJadiOpnamePcsSearch[locs_code]"]');
+    if (\$locInput.length) {
+        var newVal = \$chip.hasClass('active') ? '' : rak;
+        $('#rak-chip-grid .rak-chip').removeClass('active');
+        if (newVal !== '') {
+            \$chip.addClass('active');
+        }
+        \$locInput.val(newVal).trigger('change');
+    }
+});
 JS;
 $this->registerJs($js, \yii\web\View::POS_END);
 ?>
