@@ -15,6 +15,7 @@ use yii\web\Controller;
 use yii\web\NotFoundHttpException;
 use yii\filters\VerbFilter;
 use yii\web\Response;
+use kartik\mpdf\Pdf;
 
 /**
  * StokOpnameGudangJadiController implements CRUD & Rekap actions for TrnGudangJadiOpnamePcs.
@@ -477,6 +478,8 @@ class StokOpnameGudangJadiController extends Controller
         $isSearched = $hasAnyFilter || isset($queryParams['search']);
 
         $items = [];
+        $defectMap = [];
+        $usedDefects = [];
         $totalPcs = 0;
         $totalQty = 0.0;
         $qtyByUnit = [];
@@ -559,6 +562,7 @@ class StokOpnameGudangJadiController extends Controller
 
             $query->orderBy(['t.grade' => SORT_ASC, 't.locs_code' => SORT_ASC, 't.id' => SORT_ASC]);
             $items = $query->all();
+            $defectMap = TrnGudangJadiOpnamePcs::buildDefectMap($items, $usedDefects);
 
             foreach ($items as $item) {
                 /* @var $item TrnGudangJadiOpnamePcs */
@@ -590,6 +594,8 @@ class StokOpnameGudangJadiController extends Controller
             'buyerFilter' => $buyerFilter,
             'isSearched' => $isSearched,
             'items' => $items,
+            'defectMap' => $defectMap,
+            'usedDefects' => $usedDefects,
             'totalPcs' => $totalPcs,
             'totalQty' => $totalQty,
             'qtyByUnit' => $qtyByUnit,
@@ -723,14 +729,17 @@ class StokOpnameGudangJadiController extends Controller
             ]);
         }
 
-        $headers = ['#', 'Kode Opname', 'QR Code', 'No. WO', 'Code Customer', 'Nama Buyer', 'Motif / Kain', 'Artikel', 'Kode Design', 'Color', 'Lokasi', 'Grading', 'Pcs', 'Qty', 'Satuan', 'Status'];
-        $colStyles = [2, 2, 2, 2, 2, 3, 3, 3, 2, 3, 2, 2, 2, 4, 2, 2];
-        $colWidths = [6, 16, 22, 18, 16, 24, 28, 22, 18, 22, 14, 14, 8, 14, 12, 14];
+        $defectMap = TrnGudangJadiOpnamePcs::buildDefectMap($items);
+
+        $headers = ['#', 'Kode Opname', 'QR Code', 'No. WO', 'Code Customer', 'Nama Buyer', 'Motif / Kain', 'Artikel', 'Kode Design', 'Color', 'Lokasi', 'Grading', 'Kode Defect', 'Pcs', 'Qty', 'Satuan', 'Status'];
+        $colStyles = [2, 2, 2, 2, 2, 3, 3, 3, 2, 3, 2, 2, 3, 2, 4, 2, 2];
+        $colWidths = [6, 16, 22, 18, 16, 24, 28, 22, 18, 22, 14, 14, 22, 8, 14, 12, 14];
 
         $rows = [];
         $no = 1;
         foreach ($items as $item) {
             /* @var $item TrnGudangJadiOpnamePcs */
+            $defectCodes = $defectMap[$item->id]['codes'] ?? '-';
             $rows[] = [
                 $no++,
                 $item->opname_code ?: '-',
@@ -744,6 +753,7 @@ class StokOpnameGudangJadiController extends Controller
                 $item->color ?: '-',
                 $item->locs_code ?: '-',
                 $item->gradeName ?: '-',
+                $defectCodes,
                 '1',
                 (float)$item->qty,
                 $item->unitName ?: ($item->unit ?: '-'),
@@ -760,6 +770,202 @@ class StokOpnameGudangJadiController extends Controller
                 'colWidths' => $colWidths,
             ],
         ], 'packing-list-stok-opname-' . date('Ymd-His') . '.xlsx');
+    }
+
+    /**
+     * Render PDF Viewer Packing List Stok Opname dengan format GAP-FRM-GDJ-02.
+     * @return mixed
+     */
+    public function actionPackingListPdf()
+    {
+        $selectedMotifs = Yii::$app->request->get('motif', []);
+        if (!is_array($selectedMotifs)) {
+            $selectedMotifs = $selectedMotifs !== '' ? [$selectedMotifs] : [];
+        }
+        $selectedMotifs = array_values(array_filter(array_map('trim', $selectedMotifs)));
+        $queryParams = Yii::$app->request->queryParams;
+        $statusFilter = array_key_exists('status', $queryParams) ? $queryParams['status'] : TrnGudangJadiOpnamePcs::STATUS_STOCK;
+        $locsFilter = trim((string)Yii::$app->request->get('locs_code', ''));
+        $jenisProsesFilter = Yii::$app->request->get('jenis_proses', '');
+        $artikelFilter = trim((string)Yii::$app->request->get('artikel', ''));
+        $designFilter = trim((string)Yii::$app->request->get('design', ''));
+        $colorFilter = trim((string)Yii::$app->request->get('color', ''));
+        $buyerFilter = trim((string)Yii::$app->request->get('buyer', ''));
+
+        $hasAnyFilter = !empty($selectedMotifs)
+            || $artikelFilter !== ''
+            || $designFilter !== ''
+            || $colorFilter !== ''
+            || $buyerFilter !== ''
+            || ($jenisProsesFilter !== '' && $jenisProsesFilter !== null)
+            || $locsFilter !== '';
+
+        if (!$hasAnyFilter && !isset($queryParams['search'])) {
+            Yii::$app->session->setFlash('warning', 'Silakan isi minimal satu filter pencarian terlebih dahulu sebelum print PDF.');
+            return $this->redirect(['packing-list']);
+        }
+
+        $query = TrnGudangJadiOpnamePcs::find()
+            ->alias('t')
+            ->with(['gudangJadi.wo.scGreige', 'gudangJadi.wo.mo.scGreige.sc.cust'])
+            ->leftJoin(['gj' => 'trn_gudang_jadi'], 't.id_trn_gudang_jadi = gj.id')
+            ->leftJoin(['wo' => 'trn_wo'], 'gj.wo_id = wo.id')
+            ->leftJoin(['g_mst' => 'mst_greige'], 'wo.greige_id = g_mst.id')
+            ->leftJoin(['mo' => 'trn_mo'], 'wo.mo_id = mo.id')
+            ->leftJoin(['sc_g' => 'trn_sc_greige'], 'mo.sc_greige_id = sc_g.id')
+            ->leftJoin(['sc' => 'trn_sc'], 'sc_g.sc_id = sc.id')
+            ->leftJoin(['cust' => 'mst_customer'], 'sc.cust_id = cust.id')
+            ->leftJoin(['g_group' => 'mst_greige_group'], 'sc_g.greige_group_id = g_group.id');
+
+        if (!empty($selectedMotifs)) {
+            $motifOr = [
+                'or',
+                ['in', new \yii\db\Expression("TRIM(COALESCE(g_mst.nama_kain, g_group.nama_kain, ''))"), $selectedMotifs],
+                ['in', new \yii\db\Expression("TRIM(COALESCE(g_group.nama_kain, ''))"), $selectedMotifs],
+            ];
+            foreach ($selectedMotifs as $mName) {
+                $motifOr[] = ['ilike', new \yii\db\Expression("COALESCE(g_mst.nama_kain, '')"), $mName];
+                $motifOr[] = ['ilike', new \yii\db\Expression("COALESCE(g_group.nama_kain, '')"), $mName];
+                $motifOr[] = ['ilike', 't.qr_code_desc', $mName];
+            }
+            $query->andWhere($motifOr);
+        }
+
+        if ($artikelFilter !== '') {
+            $query->andWhere([
+                'or',
+                ['ilike', "COALESCE(mo.article, '')", $artikelFilter],
+                ['ilike', "COALESCE(sc_g.artikel_sc, '')", $artikelFilter],
+            ]);
+        }
+
+        if ($designFilter !== '') {
+            $query->andWhere(['ilike', "COALESCE(mo.design, '')", $designFilter]);
+        }
+
+        if ($buyerFilter !== '') {
+            $query->andWhere(['ilike', "COALESCE(cust.name, '')", $buyerFilter]);
+        }
+
+        if ($colorFilter !== '') {
+            $query->andWhere([
+                'or',
+                ['ilike', "COALESCE(gj.color, '')", $colorFilter],
+                ['ilike', 't.qr_code_desc', $colorFilter],
+                ['ilike', 't.qr_code', $colorFilter],
+                ['exists', (new \yii\db\Query())
+                    ->select(new \yii\db\Expression('1'))
+                    ->from(['mkl' => 'inspecting_mkl_bj'])
+                    ->leftJoin(['mc' => 'trn_mo_color'], 'mkl.wo_color_id = mc.id')
+                    ->where('mkl.no = gj.source_ref')
+                    ->andWhere(['ilike', 'mc.color', $colorFilter])
+                ],
+                ['exists', (new \yii\db\Query())
+                    ->select(new \yii\db\Expression('1'))
+                    ->from(['ins' => 'trn_inspecting'])
+                    ->where('ins.no = gj.source_ref')
+                    ->andWhere(['ilike', 'ins.kombinasi', $colorFilter])
+                ],
+            ]);
+        }
+
+        if ($statusFilter !== '' && $statusFilter !== null) {
+            $query->andWhere(['t.status' => (int)$statusFilter]);
+        }
+        if ($locsFilter !== '') {
+            $query->andWhere(['ilike', 't.locs_code', $locsFilter]);
+        }
+        if ($jenisProsesFilter !== '' && $jenisProsesFilter !== null) {
+            $query->andWhere(['sc_g.process' => (int)$jenisProsesFilter]);
+        }
+
+        $query->orderBy(['t.locs_code' => SORT_ASC, 't.grade' => SORT_ASC, 't.id' => SORT_ASC]);
+        $items = $query->all();
+
+        $content = $this->renderPartial('_packing-list-pdf', [
+            'items' => $items,
+            'selectedMotifs' => $selectedMotifs,
+            'artikelFilter' => $artikelFilter,
+            'designFilter' => $designFilter,
+            'colorFilter' => $colorFilter,
+            'buyerFilter' => $buyerFilter,
+            'locsFilter' => $locsFilter,
+        ]);
+
+        $pdf = new Pdf([
+            'mode' => Pdf::MODE_CORE,
+            'format' => Pdf::FORMAT_A4,
+            'orientation' => Pdf::ORIENT_LANDSCAPE,
+            'destination' => Pdf::DEST_BROWSER,
+            'content' => $content,
+            'cssInline' => '
+                body, table, td, th {
+                    font-family: Arial, sans-serif;
+                    font-size: 10px;
+                }
+                table.pl-header-table {
+                    width: 100%;
+                    border-collapse: collapse;
+                }
+                table.pl-header-table td {
+                    border: none;
+                    padding: 2px 0;
+                }
+                table.pl-table {
+                    width: 100%;
+                    border-collapse: collapse;
+                }
+                table.pl-table th,
+                table.pl-table td {
+                    border: 1px solid #000;
+                    padding: 3px 4px;
+                    vertical-align: middle;
+                }
+                table.pl-table thead th {
+                    text-align: center;
+                    font-weight: bold;
+                    background-color: #f2f2f2;
+                }
+                td.pl-nested-cell {
+                    padding: 0;
+                    border: 1px solid #000;
+                }
+                table.pl-nested {
+                    width: 100%;
+                    border-collapse: collapse;
+                }
+                table.pl-nested td {
+                    border: 1px solid #000;
+                    padding: 2px 4px;
+                }
+                table.pl-pieces {
+                    width: 100%;
+                    border-collapse: collapse;
+                    table-layout: fixed;
+                }
+                table.pl-pieces td {
+                    border: 1px solid #000;
+                    text-align: center;
+                    font-size: 11px;
+                    font-weight: bold;
+                    padding: 3px 2px;
+                    width: 10%;
+                }
+                .pl-summary-col {
+                    text-align: left;
+                    white-space: nowrap;
+                    vertical-align: middle;
+                    font-size: 9.5px;
+                }
+            ',
+            'marginLeft' => 6,
+            'marginRight' => 6,
+            'marginTop' => 8,
+            'marginBottom' => 8,
+            'options' => ['title' => 'Packing List Stok Opname - GAP-FRM-GDJ-02'],
+        ]);
+
+        return $pdf->render();
     }
 
     /**

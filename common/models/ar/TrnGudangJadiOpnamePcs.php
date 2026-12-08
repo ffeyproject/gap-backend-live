@@ -455,6 +455,151 @@ class TrnGudangJadiOpnamePcs extends \yii\db\ActiveRecord
     }
 
     /**
+     * Batch-load kode defect dari defect_inspecting_items untuk daftar TrnGudangJadiOpnamePcs.
+     * @param self[] $items
+     * @param array $usedDefects Output daftar master defect unik yang muncul pada $items
+     * @return array [opnamePcsId => ['codes' => string, 'title' => string]]
+     */
+    public static function buildDefectMap(array $items, array &$usedDefects = [])
+    {
+        $usedDefects = [];
+        $insItemIds = [];
+        $mklItemIds = [];
+        $itemLookup = [];
+
+        foreach ($items as $item) {
+            $parsed = $item->getParsedQrData();
+            $insType = $parsed['ins_type'] ?? null;
+            $itemId = $parsed['item_id'] ?? null;
+
+            if (empty($itemId) && $item->gudangJadi && !empty($item->gudangJadi->qr_code)) {
+                if (preg_match('/^(INS2|INS|MKL)-(\d+)-(\d+)$/i', trim($item->gudangJadi->qr_code), $m)) {
+                    $insType = strtoupper($m[1]);
+                    $itemId = (int)$m[3];
+                }
+            }
+
+            if (empty($itemId)) {
+                continue;
+            }
+
+            if ($insType === 'MKL') {
+                $mklItemIds[] = (int)$itemId;
+                $itemLookup[$item->id] = ['type' => 'MKL', 'item_id' => (int)$itemId];
+            } elseif ($insType === 'INS' || $insType === 'INS2') {
+                $insItemIds[] = (int)$itemId;
+                $itemLookup[$item->id] = ['type' => 'INS', 'item_id' => (int)$itemId];
+            }
+        }
+
+        $insDefects = [];
+        if (!empty($insItemIds)) {
+            $rows = (new \yii\db\Query())
+                ->select([
+                    'item_id' => 'd.inspecting_item_id',
+                    'defect_id' => 'm.id',
+                    'kode' => 'm.kode',
+                    'nama_defect' => 'm.nama_defect',
+                    'asal_defect' => 'm.asal_defect',
+                    'meterage' => 'd.meterage',
+                ])
+                ->from(['d' => 'defect_inspecting_items'])
+                ->innerJoin(['m' => 'mst_kode_defect'], 'd.mst_kode_defect_id = m.id')
+                ->where(['d.inspecting_item_id' => array_values(array_unique($insItemIds))])
+                ->orderBy(['d.id' => SORT_ASC])
+                ->all();
+            foreach ($rows as $r) {
+                $insDefects[(int)$r['item_id']][] = $r;
+            }
+        }
+
+        $mklDefects = [];
+        if (!empty($mklItemIds)) {
+            $rows = (new \yii\db\Query())
+                ->select([
+                    'item_id' => 'd.inspecting_mklbj_item_id',
+                    'defect_id' => 'm.id',
+                    'kode' => 'm.kode',
+                    'nama_defect' => 'm.nama_defect',
+                    'asal_defect' => 'm.asal_defect',
+                    'meterage' => 'd.meterage',
+                ])
+                ->from(['d' => 'defect_inspecting_items'])
+                ->innerJoin(['m' => 'mst_kode_defect'], 'd.mst_kode_defect_id = m.id')
+                ->where(['d.inspecting_mklbj_item_id' => array_values(array_unique($mklItemIds))])
+                ->orderBy(['d.id' => SORT_ASC])
+                ->all();
+            foreach ($rows as $r) {
+                $mklDefects[(int)$r['item_id']][] = $r;
+            }
+        }
+
+        $result = [];
+        foreach ($itemLookup as $opId => $ref) {
+            $list = ($ref['type'] === 'MKL')
+                ? ($mklDefects[$ref['item_id']] ?? [])
+                : ($insDefects[$ref['item_id']] ?? []);
+            if (empty($list)) {
+                continue;
+            }
+
+            $codeCounts = [];
+            $titleParts = [];
+            $seenDefectIdsInPcs = [];
+            foreach ($list as $d) {
+                $kode = trim((string)$d['kode']);
+                if ($kode === '') {
+                    continue;
+                }
+                $defId = (int)$d['defect_id'];
+                if (!isset($usedDefects[$defId])) {
+                    $usedDefects[$defId] = [
+                        'id' => $defId,
+                        'kode' => $kode,
+                        'nama_defect' => trim((string)($d['nama_defect'] ?? '')),
+                        'asal_defect' => trim((string)($d['asal_defect'] ?? '')),
+                        'pcs_count' => 0,
+                    ];
+                }
+                if (!isset($seenDefectIdsInPcs[$defId])) {
+                    $usedDefects[$defId]['pcs_count']++;
+                    $seenDefectIdsInPcs[$defId] = true;
+                }
+
+                $codeCounts[$kode] = ($codeCounts[$kode] ?? 0) + 1;
+                $desc = $kode;
+                if (!empty($d['nama_defect'])) {
+                    $desc .= ' (' . trim($d['nama_defect']) . ')';
+                }
+                if ($d['meterage'] !== null && $d['meterage'] !== '') {
+                    $desc .= ' @ ' . $d['meterage'] . 'm';
+                }
+                $titleParts[] = $desc;
+            }
+
+            if (!empty($codeCounts)) {
+                $codeLabels = [];
+                foreach ($codeCounts as $kode => $cnt) {
+                    $codeLabels[] = $cnt > 1 ? ($kode . ' (' . $cnt . 'x)') : $kode;
+                }
+                $result[$opId] = [
+                    'codes' => implode(', ', $codeLabels),
+                    'title' => implode(' | ', $titleParts),
+                ];
+            }
+        }
+
+        if (!empty($usedDefects)) {
+            $usedDefects = array_values($usedDefects);
+            usort($usedDefects, function ($a, $b) {
+                return strnatcasecmp($a['kode'], $b['kode']);
+            });
+        }
+
+        return $result;
+    }
+
+    /**
      * @return string
      */
     public function getMotif()

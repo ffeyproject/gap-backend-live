@@ -18,6 +18,8 @@ use yii\helpers\Url;
 /* @var $buyerFilter string */
 /* @var $isSearched bool */
 /* @var $items TrnGudangJadiOpnamePcs[] */
+/* @var $defectMap array */
+/* @var $usedDefects array */
 /* @var $totalPcs int */
 /* @var $totalQty float */
 /* @var $qtyByUnit array */
@@ -206,6 +208,9 @@ $this->params['breadcrumbs'][] = $this->title;
             <div class="form-group" style="margin-bottom: 0;">
                 <?= Html::submitButton('<i class="glyphicon glyphicon-search"></i> Search', ['class' => 'btn btn-primary']) ?>
                 <?= Html::a('<i class="glyphicon glyphicon-refresh"></i> Reset', ['packing-list'], ['class' => 'btn btn-default']) ?>
+                <button type="button" class="btn btn-info pull-right" data-toggle="modal" data-target="#modalMasterDefect">
+                    <i class="fa fa-info-circle"></i> Info Master Defect (<?= count($usedDefects) ?>)
+                </button>
             </div>
             <?= Html::endForm() ?>
         </div>
@@ -300,6 +305,9 @@ $this->params['breadcrumbs'][] = $this->title;
                     ?>
                 </h3>
                 <div class="box-tools pull-right hidden-print">
+                    <button type="button" class="btn btn-info btn-sm" data-toggle="modal" data-target="#modalMasterDefect">
+                        <i class="fa fa-info-circle"></i> Info Master Defect (<?= count($usedDefects) ?>)
+                    </button>
                     <?php if (!empty($items)): ?>
                         <?= Html::a(
                             '<i class="fa fa-file-excel-o"></i> Export Excel',
@@ -317,9 +325,20 @@ $this->params['breadcrumbs'][] = $this->title;
                             ],
                             ['class' => 'btn btn-success btn-sm']
                         ) ?>
-                        <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">
+                        <a href="<?= \yii\helpers\Url::to([
+                            'packing-list-pdf',
+                            'search' => 1,
+                            'motif' => $selectedMotifs,
+                            'artikel' => $artikelFilter,
+                            'design' => $designFilter,
+                            'color' => $colorFilter,
+                            'buyer' => $buyerFilter,
+                            'jenis_proses' => $jenisProsesFilter,
+                            'status' => $statusFilter,
+                            'locs_code' => $locsFilter,
+                        ]) ?>" target="_blank" class="btn btn-primary btn-sm">
                             <i class="fa fa-print"></i> Print Packing List
-                        </button>
+                        </a>
                     <?php endif; ?>
                 </div>
             </div>
@@ -359,6 +378,7 @@ $this->params['breadcrumbs'][] = $this->title;
                             <th>Color</th>
                             <th class="text-center">Lokasi</th>
                             <th class="text-center">Grading</th>
+                            <th class="text-center">Kode Defect</th>
                             <th class="text-center">Pcs</th>
                             <th class="text-right">Qty</th>
                             <th class="text-center">Satuan</th>
@@ -378,17 +398,18 @@ $this->params['breadcrumbs'][] = $this->title;
                                 <th><input type="text" class="form-control input-sm pl-col-filter" data-col="9" placeholder="Cari..."></th>
                                 <th><input type="text" class="form-control input-sm pl-col-filter" data-col="10" placeholder="Cari..."></th>
                                 <th><input type="text" class="form-control input-sm pl-col-filter" data-col="11" placeholder="Cari..."></th>
+                                <th><input type="text" class="form-control input-sm pl-col-filter" data-col="12" placeholder="Cari..."></th>
                                 <th></th>
-                                <th><input type="text" class="form-control input-sm pl-col-filter" data-col="13" placeholder="Cari..."></th>
                                 <th><input type="text" class="form-control input-sm pl-col-filter" data-col="14" placeholder="Cari..."></th>
                                 <th><input type="text" class="form-control input-sm pl-col-filter" data-col="15" placeholder="Cari..."></th>
+                                <th><input type="text" class="form-control input-sm pl-col-filter" data-col="16" placeholder="Cari..."></th>
                             </tr>
                         <?php endif; ?>
                     </thead>
                     <tbody>
                         <?php if (empty($items)): ?>
                             <tr>
-                                <td colspan="16" class="text-center text-muted" style="padding: 20px;">
+                                <td colspan="17" class="text-center text-muted" style="padding: 20px;">
                                     Tidak ada data stok opname untuk filter yang dipilih.
                                 </td>
                             </tr>
@@ -396,6 +417,7 @@ $this->params['breadcrumbs'][] = $this->title;
                             <?php $no = 1; foreach ($items as $item): ?>
                                 <?php /* @var $item TrnGudangJadiOpnamePcs */ ?>
                                 <?php $unitLabel = $item->unitName ?: ($item->unit ?: '-'); ?>
+                                <?php $defectInfo = $defectMap[$item->id] ?? null; ?>
                                 <tr class="pl-data-row" data-qty="<?= (float)$item->qty ?>" data-unit="<?= Html::encode($unitLabel) ?>">
                                     <td class="text-center pl-row-no"><?= $no++ ?></td>
                                     <td class="text-center"><?= Html::encode($item->opname_code ?: '-') ?></td>
@@ -409,6 +431,13 @@ $this->params['breadcrumbs'][] = $this->title;
                                     <td><?= Html::encode($item->color ?: '-') ?></td>
                                     <td class="text-center"><?= Html::encode($item->locs_code ?: '-') ?></td>
                                     <td class="text-center"><span class="label label-info"><?= Html::encode($item->gradeName ?: '-') ?></span></td>
+                                    <td class="text-center" title="<?= $defectInfo ? Html::encode($defectInfo['title']) : '' ?>">
+                                        <?php if ($defectInfo): ?>
+                                            <span class="label label-warning" style="font-size: 12px;"><?= Html::encode($defectInfo['codes']) ?></span>
+                                        <?php else: ?>
+                                            <span class="text-muted">-</span>
+                                        <?php endif; ?>
+                                    </td>
                                     <td class="text-center">1</td>
                                     <td class="text-right"><strong><?= Yii::$app->formatter->asDecimal($item->qty, 2) ?></strong></td>
                                     <td class="text-center"><?= Html::encode($unitLabel) ?></td>
@@ -416,7 +445,7 @@ $this->params['breadcrumbs'][] = $this->title;
                                 </tr>
                             <?php endforeach; ?>
                             <tr id="pl-no-match-row" style="display: none;">
-                                <td colspan="16" class="text-center text-muted" style="padding: 20px;">
+                                <td colspan="17" class="text-center text-muted" style="padding: 20px;">
                                     Tidak ada data yang cocok dengan pencarian.
                                 </td>
                             </tr>
@@ -425,7 +454,7 @@ $this->params['breadcrumbs'][] = $this->title;
                     <?php if (!empty($items)): ?>
                         <tfoot>
                             <tr class="info" style="font-weight: bold; font-size: 16px;">
-                                <td colspan="12" class="text-right">JUMLAH TOTAL:</td>
+                                <td colspan="13" class="text-right">JUMLAH TOTAL:</td>
                                 <td class="text-center" id="pl-total-pcs"><?= number_format($totalPcs, 0, ',', '.') ?> Pcs</td>
                                 <td class="text-right" id="pl-total-qty"><?= number_format($totalQty, 2, ',', '.') ?></td>
                                 <td colspan="2" id="pl-total-units">
@@ -445,6 +474,86 @@ $this->params['breadcrumbs'][] = $this->title;
         </div>
     <?php endif; ?>
 </div>
+
+<!-- Modal Info Master Kode Defect -->
+<div class="modal fade hidden-print" id="modalMasterDefect" tabindex="-1" role="dialog" aria-labelledby="modalMasterDefectLabel">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header" style="background: #f4f8fa; border-bottom: 1px solid #e2e8f0;">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                <h4 class="modal-title" id="modalMasterDefectLabel">
+                    <i class="fa fa-info-circle text-info"></i> Info Master Kode Defect (Hasil Pencarian)
+                    <span class="badge bg-aqua" style="margin-left: 6px;"><?= count($usedDefects) ?></span>
+                </h4>
+            </div>
+            <div class="modal-body">
+                <div class="form-group" style="margin-bottom: 10px;">
+                    <div class="input-group">
+                        <span class="input-group-addon"><i class="fa fa-search"></i></span>
+                        <input type="text" id="pl-defect-modal-search" class="form-control" placeholder="Cari kode defect, nama defect, atau asal...">
+                    </div>
+                </div>
+                <div class="table-responsive" style="max-height: 420px; overflow-y: auto; border: 1px solid #e2e8f0;">
+                    <table id="pl-defect-modal-table" class="table table-bordered table-striped table-condensed" style="margin-bottom: 0; font-size: 13px;">
+                        <thead style="position: sticky; top: 0; background: #f9fafc; z-index: 1;">
+                            <tr>
+                                <th class="text-center" style="width: 50px;">#</th>
+                                <th class="text-center" style="width: 110px;">Kode</th>
+                                <th>Nama Defect</th>
+                                <th class="text-center" style="width: 110px;">Asal</th>
+                                <th class="text-center" style="width: 110px;">Jumlah Pcs</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php if (!$isSearched): ?>
+                                <tr>
+                                    <td colspan="5" class="text-center text-muted" style="padding: 18px;">
+                                        Silakan lakukan pencarian terlebih dahulu untuk melihat daftar kode defect yang muncul.
+                                    </td>
+                                </tr>
+                            <?php elseif (empty($usedDefects)): ?>
+                                <tr>
+                                    <td colspan="5" class="text-center text-muted" style="padding: 18px;">
+                                        Tidak ada kode defect pada data hasil pencarian ini.
+                                    </td>
+                                </tr>
+                            <?php else: ?>
+                                <?php $dNo = 1; foreach ($usedDefects as $def): ?>
+                                    <tr class="pl-defect-row">
+                                        <td class="text-center"><?= $dNo++ ?></td>
+                                        <td class="text-center"><span class="label label-warning" style="font-size: 12px;"><?= Html::encode($def['kode']) ?></span></td>
+                                        <td><?= Html::encode($def['nama_defect'] ?: '-') ?></td>
+                                        <td class="text-center"><?= Html::encode($def['asal_defect'] ?: '-') ?></td>
+                                        <td class="text-center"><strong><?= number_format($def['pcs_count'], 0, ',', '.') ?></strong> Pcs</td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">Tutup</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<?php
+$defectModalJs = <<<'JS'
+$(document).on('input', '#pl-defect-modal-search', function() {
+    var term = ($(this).val() || '').toLowerCase().trim();
+    $('#pl-defect-modal-table tbody tr.pl-defect-row').each(function() {
+        var text = $(this).text().toLowerCase();
+        $(this).toggle(term === '' || text.indexOf(term) !== -1);
+    });
+});
+$('#modalMasterDefect').on('shown.bs.modal', function() {
+    $('#pl-defect-modal-search').trigger('focus');
+});
+JS;
+$this->registerJs($defectModalJs);
+?>
 
 <?php if (!empty($items)): ?>
 <?php
