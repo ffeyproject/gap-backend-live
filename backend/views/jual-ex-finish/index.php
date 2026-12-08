@@ -119,7 +119,7 @@ if(!empty($searchModel->customer_id)){
                 'filter' => \common\models\ar\TrnScGreige::processOptions()
             ],
             //'keterangan:ntext',
-            //'created_at',
+            'created_at:datetime',
             //'created_by',
             //'updated_at',
             //'updated_by',

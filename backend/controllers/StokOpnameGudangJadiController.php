@@ -434,7 +434,7 @@ class StokOpnameGudangJadiController extends Controller
     public function actionPackingList()
     {
         $motifOptionsRaw = (new \yii\db\Query())
-            ->select(new \yii\db\Expression("DISTINCT COALESCE(g_group.nama_kain, g_mst.nama_kain) AS motif_name"))
+            ->select(new \yii\db\Expression("DISTINCT TRIM(COALESCE(g_mst.nama_kain, g_group.nama_kain)) AS motif_name"))
             ->from(['t' => 'trn_gudang_jadi_opname_pcs'])
             ->leftJoin(['gj' => 'trn_gudang_jadi'], 't.id_trn_gudang_jadi = gj.id')
             ->leftJoin(['wo' => 'trn_wo'], 'gj.wo_id = wo.id')
@@ -442,8 +442,8 @@ class StokOpnameGudangJadiController extends Controller
             ->leftJoin(['mo' => 'trn_mo'], 'wo.mo_id = mo.id')
             ->leftJoin(['sc_g' => 'trn_sc_greige'], 'mo.sc_greige_id = sc_g.id')
             ->leftJoin(['g_group' => 'mst_greige_group'], 'sc_g.greige_group_id = g_group.id')
-            ->where(['is not', new \yii\db\Expression("COALESCE(g_group.nama_kain, g_mst.nama_kain)"), null])
-            ->andWhere(['!=', new \yii\db\Expression("TRIM(COALESCE(g_group.nama_kain, g_mst.nama_kain, ''))"), ''])
+            ->where(['is not', new \yii\db\Expression("COALESCE(g_mst.nama_kain, g_group.nama_kain)"), null])
+            ->andWhere(['!=', new \yii\db\Expression("TRIM(COALESCE(g_mst.nama_kain, g_group.nama_kain, ''))"), ''])
             ->orderBy(['motif_name' => SORT_ASC])
             ->column();
         $motifOptions = !empty($motifOptionsRaw) ? array_combine($motifOptionsRaw, $motifOptionsRaw) : [];
@@ -453,6 +453,11 @@ class StokOpnameGudangJadiController extends Controller
             $selectedMotifs = $selectedMotifs !== '' ? [$selectedMotifs] : [];
         }
         $selectedMotifs = array_values(array_filter(array_map('trim', $selectedMotifs)));
+        foreach ($selectedMotifs as $sm) {
+            if (!isset($motifOptions[$sm])) {
+                $motifOptions[$sm] = $sm;
+            }
+        }
         $queryParams = Yii::$app->request->queryParams;
         $statusFilter = array_key_exists('status', $queryParams) ? $queryParams['status'] : TrnGudangJadiOpnamePcs::STATUS_STOCK;
         $locsFilter = trim((string)Yii::$app->request->get('locs_code', ''));
@@ -491,8 +496,14 @@ class StokOpnameGudangJadiController extends Controller
                 ->leftJoin(['g_group' => 'mst_greige_group'], 'sc_g.greige_group_id = g_group.id');
 
             if (!empty($selectedMotifs)) {
-                $motifOr = ['or', ['in', new \yii\db\Expression("COALESCE(g_group.nama_kain, g_mst.nama_kain, '')"), $selectedMotifs]];
+                $motifOr = [
+                    'or',
+                    ['in', new \yii\db\Expression("TRIM(COALESCE(g_mst.nama_kain, g_group.nama_kain, ''))"), $selectedMotifs],
+                    ['in', new \yii\db\Expression("TRIM(COALESCE(g_group.nama_kain, ''))"), $selectedMotifs],
+                ];
                 foreach ($selectedMotifs as $mName) {
+                    $motifOr[] = ['ilike', new \yii\db\Expression("COALESCE(g_mst.nama_kain, '')"), $mName];
+                    $motifOr[] = ['ilike', new \yii\db\Expression("COALESCE(g_group.nama_kain, '')"), $mName];
                     $motifOr[] = ['ilike', 't.qr_code_desc', $mName];
                 }
                 $query->andWhere($motifOr);
@@ -632,8 +643,14 @@ class StokOpnameGudangJadiController extends Controller
             ->leftJoin(['g_group' => 'mst_greige_group'], 'sc_g.greige_group_id = g_group.id');
 
         if (!empty($selectedMotifs)) {
-            $motifOr = ['or', ['in', new \yii\db\Expression("COALESCE(g_group.nama_kain, g_mst.nama_kain, '')"), $selectedMotifs]];
+            $motifOr = [
+                'or',
+                ['in', new \yii\db\Expression("TRIM(COALESCE(g_mst.nama_kain, g_group.nama_kain, ''))"), $selectedMotifs],
+                ['in', new \yii\db\Expression("TRIM(COALESCE(g_group.nama_kain, ''))"), $selectedMotifs],
+            ];
             foreach ($selectedMotifs as $mName) {
+                $motifOr[] = ['ilike', new \yii\db\Expression("COALESCE(g_mst.nama_kain, '')"), $mName];
+                $motifOr[] = ['ilike', new \yii\db\Expression("COALESCE(g_group.nama_kain, '')"), $mName];
                 $motifOr[] = ['ilike', 't.qr_code_desc', $mName];
             }
             $query->andWhere($motifOr);

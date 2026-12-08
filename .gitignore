@@ -49,3 +49,4 @@ phpunit.phar
 /backend/web/qrcode
 /backend/web/assets/*
 !/backend/web/assets/.gitignore
+google-credentials.json
