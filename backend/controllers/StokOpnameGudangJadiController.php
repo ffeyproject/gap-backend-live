@@ -792,6 +792,14 @@ class StokOpnameGudangJadiController extends Controller
         $colorFilter = trim((string)Yii::$app->request->get('color', ''));
         $buyerFilter = trim((string)Yii::$app->request->get('buyer', ''));
 
+        $idsRaw = Yii::$app->request->post('ids', Yii::$app->request->get('ids', ''));
+        $selectedIds = [];
+        if (is_array($idsRaw)) {
+            $selectedIds = array_values(array_filter(array_map('intval', $idsRaw)));
+        } elseif (is_string($idsRaw) && trim($idsRaw) !== '') {
+            $selectedIds = array_values(array_filter(array_map('intval', explode(',', $idsRaw))));
+        }
+
         $hasAnyFilter = !empty($selectedMotifs)
             || $artikelFilter !== ''
             || $designFilter !== ''
@@ -800,83 +808,88 @@ class StokOpnameGudangJadiController extends Controller
             || ($jenisProsesFilter !== '' && $jenisProsesFilter !== null)
             || $locsFilter !== '';
 
-        if (!$hasAnyFilter && !isset($queryParams['search'])) {
+        if (empty($selectedIds) && !$hasAnyFilter && !isset($queryParams['search'])) {
             Yii::$app->session->setFlash('warning', 'Silakan isi minimal satu filter pencarian terlebih dahulu sebelum print PDF.');
             return $this->redirect(['packing-list']);
         }
 
         $query = TrnGudangJadiOpnamePcs::find()
             ->alias('t')
-            ->with(['gudangJadi.wo.scGreige', 'gudangJadi.wo.mo.scGreige.sc.cust'])
-            ->leftJoin(['gj' => 'trn_gudang_jadi'], 't.id_trn_gudang_jadi = gj.id')
-            ->leftJoin(['wo' => 'trn_wo'], 'gj.wo_id = wo.id')
-            ->leftJoin(['g_mst' => 'mst_greige'], 'wo.greige_id = g_mst.id')
-            ->leftJoin(['mo' => 'trn_mo'], 'wo.mo_id = mo.id')
-            ->leftJoin(['sc_g' => 'trn_sc_greige'], 'mo.sc_greige_id = sc_g.id')
-            ->leftJoin(['sc' => 'trn_sc'], 'sc_g.sc_id = sc.id')
-            ->leftJoin(['cust' => 'mst_customer'], 'sc.cust_id = cust.id')
-            ->leftJoin(['g_group' => 'mst_greige_group'], 'sc_g.greige_group_id = g_group.id');
+            ->with(['gudangJadi.wo.scGreige', 'gudangJadi.wo.mo.scGreige.sc.cust']);
 
-        if (!empty($selectedMotifs)) {
-            $motifOr = [
-                'or',
-                ['in', new \yii\db\Expression("TRIM(COALESCE(g_mst.nama_kain, g_group.nama_kain, ''))"), $selectedMotifs],
-                ['in', new \yii\db\Expression("TRIM(COALESCE(g_group.nama_kain, ''))"), $selectedMotifs],
-            ];
-            foreach ($selectedMotifs as $mName) {
-                $motifOr[] = ['ilike', new \yii\db\Expression("COALESCE(g_mst.nama_kain, '')"), $mName];
-                $motifOr[] = ['ilike', new \yii\db\Expression("COALESCE(g_group.nama_kain, '')"), $mName];
-                $motifOr[] = ['ilike', 't.qr_code_desc', $mName];
+        if (!empty($selectedIds)) {
+            $query->andWhere(['t.id' => $selectedIds]);
+        } else {
+            $query->leftJoin(['gj' => 'trn_gudang_jadi'], 't.id_trn_gudang_jadi = gj.id')
+                ->leftJoin(['wo' => 'trn_wo'], 'gj.wo_id = wo.id')
+                ->leftJoin(['g_mst' => 'mst_greige'], 'wo.greige_id = g_mst.id')
+                ->leftJoin(['mo' => 'trn_mo'], 'wo.mo_id = mo.id')
+                ->leftJoin(['sc_g' => 'trn_sc_greige'], 'mo.sc_greige_id = sc_g.id')
+                ->leftJoin(['sc' => 'trn_sc'], 'sc_g.sc_id = sc.id')
+                ->leftJoin(['cust' => 'mst_customer'], 'sc.cust_id = cust.id')
+                ->leftJoin(['g_group' => 'mst_greige_group'], 'sc_g.greige_group_id = g_group.id');
+
+            if (!empty($selectedMotifs)) {
+                $motifOr = [
+                    'or',
+                    ['in', new \yii\db\Expression("TRIM(COALESCE(g_mst.nama_kain, g_group.nama_kain, ''))"), $selectedMotifs],
+                    ['in', new \yii\db\Expression("TRIM(COALESCE(g_group.nama_kain, ''))"), $selectedMotifs],
+                ];
+                foreach ($selectedMotifs as $mName) {
+                    $motifOr[] = ['ilike', new \yii\db\Expression("COALESCE(g_mst.nama_kain, '')"), $mName];
+                    $motifOr[] = ['ilike', new \yii\db\Expression("COALESCE(g_group.nama_kain, '')"), $mName];
+                    $motifOr[] = ['ilike', 't.qr_code_desc', $mName];
+                }
+                $query->andWhere($motifOr);
             }
-            $query->andWhere($motifOr);
-        }
 
-        if ($artikelFilter !== '') {
-            $query->andWhere([
-                'or',
-                ['ilike', "COALESCE(mo.article, '')", $artikelFilter],
-                ['ilike', "COALESCE(sc_g.artikel_sc, '')", $artikelFilter],
-            ]);
-        }
+            if ($artikelFilter !== '') {
+                $query->andWhere([
+                    'or',
+                    ['ilike', "COALESCE(mo.article, '')", $artikelFilter],
+                    ['ilike', "COALESCE(sc_g.artikel_sc, '')", $artikelFilter],
+                ]);
+            }
 
-        if ($designFilter !== '') {
-            $query->andWhere(['ilike', "COALESCE(mo.design, '')", $designFilter]);
-        }
+            if ($designFilter !== '') {
+                $query->andWhere(['ilike', "COALESCE(mo.design, '')", $designFilter]);
+            }
 
-        if ($buyerFilter !== '') {
-            $query->andWhere(['ilike', "COALESCE(cust.name, '')", $buyerFilter]);
-        }
+            if ($buyerFilter !== '') {
+                $query->andWhere(['ilike', "COALESCE(cust.name, '')", $buyerFilter]);
+            }
 
-        if ($colorFilter !== '') {
-            $query->andWhere([
-                'or',
-                ['ilike', "COALESCE(gj.color, '')", $colorFilter],
-                ['ilike', 't.qr_code_desc', $colorFilter],
-                ['ilike', 't.qr_code', $colorFilter],
-                ['exists', (new \yii\db\Query())
-                    ->select(new \yii\db\Expression('1'))
-                    ->from(['mkl' => 'inspecting_mkl_bj'])
-                    ->leftJoin(['mc' => 'trn_mo_color'], 'mkl.wo_color_id = mc.id')
-                    ->where('mkl.no = gj.source_ref')
-                    ->andWhere(['ilike', 'mc.color', $colorFilter])
-                ],
-                ['exists', (new \yii\db\Query())
-                    ->select(new \yii\db\Expression('1'))
-                    ->from(['ins' => 'trn_inspecting'])
-                    ->where('ins.no = gj.source_ref')
-                    ->andWhere(['ilike', 'ins.kombinasi', $colorFilter])
-                ],
-            ]);
-        }
+            if ($colorFilter !== '') {
+                $query->andWhere([
+                    'or',
+                    ['ilike', "COALESCE(gj.color, '')", $colorFilter],
+                    ['ilike', 't.qr_code_desc', $colorFilter],
+                    ['ilike', 't.qr_code', $colorFilter],
+                    ['exists', (new \yii\db\Query())
+                        ->select(new \yii\db\Expression('1'))
+                        ->from(['mkl' => 'inspecting_mkl_bj'])
+                        ->leftJoin(['mc' => 'trn_mo_color'], 'mkl.wo_color_id = mc.id')
+                        ->where('mkl.no = gj.source_ref')
+                        ->andWhere(['ilike', 'mc.color', $colorFilter])
+                    ],
+                    ['exists', (new \yii\db\Query())
+                        ->select(new \yii\db\Expression('1'))
+                        ->from(['ins' => 'trn_inspecting'])
+                        ->where('ins.no = gj.source_ref')
+                        ->andWhere(['ilike', 'ins.kombinasi', $colorFilter])
+                    ],
+                ]);
+            }
 
-        if ($statusFilter !== '' && $statusFilter !== null) {
-            $query->andWhere(['t.status' => (int)$statusFilter]);
-        }
-        if ($locsFilter !== '') {
-            $query->andWhere(['ilike', 't.locs_code', $locsFilter]);
-        }
-        if ($jenisProsesFilter !== '' && $jenisProsesFilter !== null) {
-            $query->andWhere(['sc_g.process' => (int)$jenisProsesFilter]);
+            if ($statusFilter !== '' && $statusFilter !== null) {
+                $query->andWhere(['t.status' => (int)$statusFilter]);
+            }
+            if ($locsFilter !== '') {
+                $query->andWhere(['ilike', 't.locs_code', $locsFilter]);
+            }
+            if ($jenisProsesFilter !== '' && $jenisProsesFilter !== null) {
+                $query->andWhere(['sc_g.process' => (int)$jenisProsesFilter]);
+            }
         }
 
         $query->orderBy(['t.locs_code' => SORT_ASC, 't.grade' => SORT_ASC, 't.id' => SORT_ASC]);

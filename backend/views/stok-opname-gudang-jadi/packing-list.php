@@ -325,23 +325,28 @@ $this->params['breadcrumbs'][] = $this->title;
                             ],
                             ['class' => 'btn btn-success btn-sm']
                         ) ?>
-                        <a href="<?= \yii\helpers\Url::to([
-                            'packing-list-pdf',
-                            'search' => 1,
-                            'motif' => $selectedMotifs,
-                            'artikel' => $artikelFilter,
-                            'design' => $designFilter,
-                            'color' => $colorFilter,
-                            'buyer' => $buyerFilter,
-                            'jenis_proses' => $jenisProsesFilter,
-                            'status' => $statusFilter,
-                            'locs_code' => $locsFilter,
-                        ]) ?>" target="_blank" class="btn btn-primary btn-sm">
+                        <button type="button" id="btn-print-packing-list-pdf" class="btn btn-primary btn-sm">
                             <i class="fa fa-print"></i> Print Packing List
-                        </a>
+                        </button>
                     <?php endif; ?>
                 </div>
             </div>
+            <?php if (!empty($items)): ?>
+                <?= Html::beginForm([
+                    'packing-list-pdf',
+                    'search' => 1,
+                    'motif' => $selectedMotifs,
+                    'artikel' => $artikelFilter,
+                    'design' => $designFilter,
+                    'color' => $colorFilter,
+                    'buyer' => $buyerFilter,
+                    'jenis_proses' => $jenisProsesFilter,
+                    'status' => $statusFilter,
+                    'locs_code' => $locsFilter,
+                ], 'post', ['id' => 'pl-pdf-print-form', 'target' => '_blank', 'style' => 'margin:0;padding:0;height:0;overflow:hidden;']) ?>
+                    <input type="hidden" name="ids" id="pl-pdf-ids" value="">
+                <?= Html::endForm() ?>
+            <?php endif; ?>
             <div class="box-body table-responsive">
                 <?php if (!empty($items)): ?>
                     <div class="row hidden-print" style="margin-bottom: 10px;">
@@ -418,7 +423,7 @@ $this->params['breadcrumbs'][] = $this->title;
                                 <?php /* @var $item TrnGudangJadiOpnamePcs */ ?>
                                 <?php $unitLabel = $item->unitName ?: ($item->unit ?: '-'); ?>
                                 <?php $defectInfo = $defectMap[$item->id] ?? null; ?>
-                                <tr class="pl-data-row" data-qty="<?= (float)$item->qty ?>" data-unit="<?= Html::encode($unitLabel) ?>">
+                                <tr class="pl-data-row" data-id="<?= (int)$item->id ?>" data-matched="1" data-qty="<?= (float)$item->qty ?>" data-unit="<?= Html::encode($unitLabel) ?>">
                                     <td class="text-center pl-row-no"><?= $no++ ?></td>
                                     <td class="text-center"><?= Html::encode($item->opname_code ?: '-') ?></td>
                                     <td class="text-center"><?= Html::encode($item->qr_code ?: '-') ?></td>
@@ -611,14 +616,14 @@ $js = <<<'JS'
 
             if (match) {
                 visibleCount++;
-                $tr.show();
+                $tr.attr('data-matched', '1').show();
                 $tr.find('.pl-row-no').text(visibleCount);
                 var qty = parseFloat($tr.data('qty')) || 0;
                 var unit = String($tr.data('unit') || '-');
                 sumQty += qty;
                 unitTotals[unit] = (unitTotals[unit] || 0) + qty;
             } else {
-                $tr.hide();
+                $tr.attr('data-matched', '0').hide();
             }
         });
 
@@ -641,6 +646,28 @@ $js = <<<'JS'
         $('#pl-global-search').val('');
         $('.pl-col-filter').val('');
         applyTableFilter();
+    });
+
+    $('#btn-print-packing-list-pdf').on('click', function() {
+        var ids = [];
+        $table.find('tbody tr.pl-data-row').each(function() {
+            var $tr = $(this);
+            if ($tr.attr('data-matched') === '1' && $tr.css('display') !== 'none') {
+                var id = $tr.attr('data-id');
+                if (id) {
+                    ids.push(id);
+                }
+            }
+        });
+        if (!ids.length) {
+            alert('Tidak ada data pada tabel untuk dicetak.');
+            return;
+        }
+        $('#pl-pdf-ids').val(ids.join(','));
+        var formEl = document.getElementById('pl-pdf-print-form');
+        if (formEl) {
+            formEl.submit();
+        }
     });
 })();
 JS;
