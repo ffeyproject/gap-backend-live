@@ -35,7 +35,7 @@ class TrnGudangJadiOpnamePcsSearch extends TrnGudangJadiOpnamePcs
             [['qty'], 'number'],
             [
                 [
-                    'opname_code', 'qr_code', 'qr_code_desc', 'unit', 'join_piece', 
+                    'opname_code', 'qr_code', 'qr_code_desc', 'article', 'unit', 'join_piece', 
                     'locs_code', 'remark', 'dateRange', 'woNo', 'scNo', 
                     'marketingName', 'customerName', 'color', 'motif'
                 ],
@@ -208,6 +208,15 @@ class TrnGudangJadiOpnamePcsSearch extends TrnGudangJadiOpnamePcs
                 'or',
                 ['ilike', 'COALESCE(g_group.nama_kain, g_mst.nama_kain, \'\')', $this->motif],
                 ['ilike', 't.qr_code_desc', $this->motif],
+            ]);
+        }
+
+        if (!empty($this->article)) {
+            $query->andWhere([
+                'or',
+                ['ilike', "COALESCE(t.article, '')", $this->article],
+                ['ilike', "COALESCE(mo.article, '')", $this->article],
+                ['ilike', "COALESCE(sc_g.artikel_sc, '')", $this->article],
             ]);
         }
 

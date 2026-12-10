@@ -487,6 +487,14 @@ $gridColumns[] = [
                 }
             ],
             [
+                'attribute' => 'article',
+                'label' => 'Article',
+                'value' => function($model) {
+                    /* @var $model TrnGudangJadiOpnamePcs */
+                    return $model->artikel;
+                }
+            ],
+            [
                 'attribute' => 'jenis_proses',
                 'label' => 'Jenis Proses',
                 'value' => function($model) {
