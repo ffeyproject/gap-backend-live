@@ -1011,6 +1011,10 @@ $moduleId = $controller->module->id;
                                         'active' => $moduleId=='app-backend' && $controllerId == 'trn-kirim-buyer-header' && !in_array($actionId, ['rekap-pengiriman'])
                                     ],
                                     [
+                                        'label' => 'Pengiriman 2 (Bebas)', 'icon' => 'circle-o', 'url' => ['/trn-kirim-buyer2/index'],
+                                        'active' => $moduleId=='app-backend' && $controllerId == 'trn-kirim-buyer2'
+                                    ],
+                                    [
                                         'label' => 'Rekap Pengiriman (Posted)', 'icon' => 'circle-o', 'url' => ['/trn-kirim-buyer-header/rekap-pengiriman'],
                                         'active' => $moduleId=='app-backend' && $controllerId == 'trn-kirim-buyer-header' && $actionId == 'rekap-pengiriman'
                                     ],

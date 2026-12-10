@@ -14,6 +14,7 @@ use yii\behaviors\TimestampBehavior;
  * @property string $opname_code Nomor / Kode Dokumen Opname
  * @property string $qr_code QR Code Barang Pcs Roll
  * @property string|null $qr_code_desc Deskripsi / Spesifikasi Kain Pcs Roll
+ * @property string|null $article Artikel hasil scan opname QR Code
  * @property float $qty Jumlah Yard / Meter
  * @property string $unit Satuan Barang
  * @property int $grade 1=Grade A, 2=Grade B, 3=Grade C, dst
@@ -97,6 +98,7 @@ class TrnGudangJadiOpnamePcs extends \yii\db\ActiveRecord
             [['opname_code', 'qr_code', 'qty', 'unit', 'grade', 'locs_code'], 'required'],
             [['qty'], 'number'],
             [['qr_code_desc', 'remark'], 'string'],
+            [['article'], 'string', 'max' => 255],
             [['opname_code', 'qr_code'], 'string', 'max' => 100],
             [['unit'], 'string', 'max' => 20],
             [['join_piece', 'locs_code'], 'string', 'max' => 50],
@@ -394,6 +396,9 @@ class TrnGudangJadiOpnamePcs extends \yii\db\ActiveRecord
      */
     public function getArtikel()
     {
+        if (!empty($this->article) && trim((string)$this->article) !== '-') {
+            return trim((string)$this->article);
+        }
         $wo = $this->getWo();
         if ($wo) {
             if ($wo->mo && !empty($wo->mo->article)) {

@@ -332,7 +332,7 @@ class TrnGudangJadiController extends Controller
         return $this->redirect(['index']);
     }
 
-    public function actionSetSiapKirim(){
+    public function actionSetSiapKirim($type = 1){
         if(Yii::$app->request->isAjax){
             Yii::$app->response->format = Response::FORMAT_JSON;
 
@@ -340,6 +340,10 @@ class TrnGudangJadiController extends Controller
             $transaction = Yii::$app->db->beginTransaction();
             try {
                 $flag = false;
+                $siapKirimType = ((int)$type === TrnGudangJadi::SIAP_KIRIM_TYPE_2)
+                    ? TrnGudangJadi::SIAP_KIRIM_TYPE_2
+                    : TrnGudangJadi::SIAP_KIRIM_TYPE_1;
+                $siapKirimBy = Yii::$app->user->id;
                 $getCust = [];
                 foreach ($datas as $data) {
                     $stock = TrnGudangJadi::findOne($data);
@@ -349,7 +353,9 @@ class TrnGudangJadiController extends Controller
                     }
 
                     $stock->status = TrnGudangJadi::STATUS_SIAP_KIRIM;
-                    if(!$flag = $stock->save(false, ['status'])){
+                    $stock->siap_kirim_type = $siapKirimType;
+                    $stock->siap_kirim_by = $siapKirimBy;
+                    if(!$flag = $stock->save(false, ['status', 'siap_kirim_type', 'siap_kirim_by'])){
                         $transaction->rollBack();
                         throw new HttpException(500, 'Gagal memproses, coba lagi.');
                     }
@@ -481,7 +487,9 @@ class TrnGudangJadiController extends Controller
                     }
 
                     $stock->status = TrnGudangJadi::STATUS_STOCK;
-                    if(!$flag = $stock->save(false, ['status'])){
+                    $stock->siap_kirim_type = null;
+                    $stock->siap_kirim_by = null;
+                    if(!$flag = $stock->save(false, ['status', 'siap_kirim_type', 'siap_kirim_by'])){
                         $transaction->rollBack();
                         throw new HttpException(500, 'Gagal memproses, coba lagi.');
                     }

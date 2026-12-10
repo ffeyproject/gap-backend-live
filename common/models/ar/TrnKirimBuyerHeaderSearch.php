@@ -24,7 +24,7 @@ class TrnKirimBuyerHeaderSearch extends TrnKirimBuyerHeader
         return [
             [['id', 'customer_id', 'status', 'created_at', 'created_by', 'updated_at', 'updated_by'], 'integer'],
             [['pengirim', 'penerima', 'note', 'dateRange', 'custName', 'nama_buyer', 'no'], 'safe'],
-            [['is_export', 'is_resmi'], 'boolean'],
+            [['is_export', 'is_resmi', 'is_bebas'], 'boolean'],
         ];
     }
 
@@ -129,6 +129,14 @@ class TrnKirimBuyerHeaderSearch extends TrnKirimBuyerHeader
                 $query->andWhere(['trn_kirim_buyer_header.is_export' => true]);
             } else {
                 $query->andWhere(['or', ['trn_kirim_buyer_header.is_export' => false], ['trn_kirim_buyer_header.is_export' => null]]);
+            }
+        }
+
+        if ($this->is_bebas !== null && $this->is_bebas !== '') {
+            if ($this->is_bebas) {
+                $query->andWhere(['trn_kirim_buyer_header.is_bebas' => true]);
+            } else {
+                $query->andWhere(['or', ['trn_kirim_buyer_header.is_bebas' => false], ['trn_kirim_buyer_header.is_bebas' => null]]);
             }
         }
 

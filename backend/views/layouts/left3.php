@@ -745,6 +745,10 @@ $moduleId = $controller->module->id;
                                         'active' => $moduleId=='app-backend' && $controllerId == 'trn-kirim-buyer-header'
                                     ],
                                     [
+                                        'label' => 'Pengiriman 2 (Bebas)', 'icon' => 'circle-o', 'url' => ['/trn-kirim-buyer2/index'],
+                                        'active' => $moduleId=='app-backend' && $controllerId == 'trn-kirim-buyer2'
+                                    ],
+                                    [
                                         'label' => 'Rekap', 'icon' => 'circle-o', 'url' => ['/trn-kirim-buyer/rekap'],
                                         'active' => $moduleId=='app-backend' && $controllerId == 'trn-kirim-buyer' && $actionId == 'rekap'
                                     ],

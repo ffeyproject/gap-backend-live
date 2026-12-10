@@ -56,11 +56,18 @@ class TrnKirimBuyerHeaderController extends Controller
         $tab = Yii::$app->request->get('tab', 'lokal');
         $searchModel = new TrnKirimBuyerHeaderSearch();
         $searchModel->is_export = ($tab === 'export');
+        $searchModel->is_bebas = false;
 
         $dataProvider = $searchModel->search(Yii::$app->request->queryParams);
 
-        $countLokal = TrnKirimBuyerHeader::find()->where(['or', ['is_export' => false], ['is_export' => null]])->count();
-        $countExport = TrnKirimBuyerHeader::find()->where(['is_export' => true])->count();
+        $countLokal = TrnKirimBuyerHeader::find()
+            ->where(['or', ['is_export' => false], ['is_export' => null]])
+            ->andWhere(['or', ['is_bebas' => false], ['is_bebas' => null]])
+            ->count();
+        $countExport = TrnKirimBuyerHeader::find()
+            ->where(['is_export' => true])
+            ->andWhere(['or', ['is_bebas' => false], ['is_bebas' => null]])
+            ->count();
 
         // Akumulasi pengiriman status POSTED dari tanggal 1 sampai hari ini
         $startDate = date('Y-m-01');
@@ -73,6 +80,7 @@ class TrnKirimBuyerHeaderController extends Controller
             ])
             ->from(TrnKirimBuyerHeader::tableName())
             ->where(['status' => TrnKirimBuyerHeader::STATUS_POSTED])
+            ->andWhere(['or', ['is_bebas' => false], ['is_bebas' => null]])
             ->andWhere(['between', 'date', $startDate, $endDate])
             ->groupBy(new \yii\db\Expression('COALESCE(is_export, false)'))
             ->all();
@@ -89,6 +97,7 @@ class TrnKirimBuyerHeaderController extends Controller
             ->innerJoin(['i' => TrnKirimBuyerItem::tableName()], 'i.kirim_buyer_id = b.id')
             ->leftJoin(['s' => TrnGudangJadi::tableName()], 's.id = i.stock_id')
             ->where(['h.status' => TrnKirimBuyerHeader::STATUS_POSTED])
+            ->andWhere(['or', ['h.is_bebas' => false], ['h.is_bebas' => null]])
             ->andWhere(['between', 'h.date', $startDate, $endDate])
             ->groupBy([new \yii\db\Expression('COALESCE(h.is_export, false)'), new \yii\db\Expression('COALESCE(s.unit, b.unit)')])
             ->all();
@@ -336,6 +345,7 @@ class TrnKirimBuyerHeaderController extends Controller
         $qStocks = TrnGudangJadi::find()
             ->joinWith('wo.mo.scGreige.sc')
             ->where(['trn_gudang_jadi.status' => TrnGudangJadi::STATUS_SIAP_KIRIM])
+            ->andWhere(['or', ['trn_gudang_jadi.siap_kirim_type' => TrnGudangJadi::SIAP_KIRIM_TYPE_1], ['trn_gudang_jadi.siap_kirim_type' => null]])
             ->andWhere(['trn_sc.cust_id' => $customerIds]);
 
         if (!$model->is_export) {

@@ -31,6 +31,7 @@ use yii\db\Expression;
  * @property string|null $plat_nomor
  * @property bool $is_export
  * @property bool $is_resmi Surat jalan nya resmi atau tidak
+ * @property bool $is_bebas Pengiriman 2 (bebas lokal/export & lintas buyer)
  *
  * @property TrnKirimBuyer[] $trnKirimBuyers
  * @property MstCustomer $customer
@@ -70,14 +71,18 @@ class TrnKirimBuyerHeader extends \yii\db\ActiveRecord
     public function rules()
     {
         return [
-            [['customer_id', 'date', 'pengirim', 'penerima', 'kepala_gudang', 'nama_buyer', 'alamat_buyer'], 'required'],
+            [['date', 'pengirim', 'penerima', 'kepala_gudang', 'nama_buyer', 'alamat_buyer'], 'required'],
+            [['customer_id'], 'required', 'when' => function ($model) {
+                return !$model->is_bebas;
+            }],
             [['customer_id', 'created_at', 'created_by', 'updated_at', 'updated_by', 'no_urut', 'no'], 'default', 'value' => null],
             [['customer_id', 'created_at', 'created_by', 'updated_at', 'updated_by', 'no_urut'], 'integer'],
             [['note'], 'string'],
             [['date'], 'date', 'format'=>'php:Y-m-d'],
-            [['is_export', 'is_resmi'], 'boolean'],
+            [['is_export', 'is_resmi', 'is_bebas'], 'boolean'],
             ['is_export', 'default', 'value'=>false],
             ['is_resmi', 'default', 'value'=>true],
+            ['is_bebas', 'default', 'value'=>false],
 
             ['status', 'default', 'value'=>self::STATUS_DRAFT],
             ['status', 'in', 'range' => [self::STATUS_DRAFT, self::STATUS_POSTED]],
@@ -111,7 +116,8 @@ class TrnKirimBuyerHeader extends \yii\db\ActiveRecord
             'nama_buyer' => 'Nama Buyer Di Surat Jalan',
             'alamat_buyer' => 'Alamat Buyer Di Surat Jalan',
             'is_export' => 'Export',
-            'is_resmi' => 'Resmi'
+            'is_resmi' => 'Resmi',
+            'is_bebas' => 'Pengiriman 2 (Bebas)',
         ];
     }
 

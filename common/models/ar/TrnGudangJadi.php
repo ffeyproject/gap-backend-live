@@ -57,6 +57,35 @@ class TrnGudangJadi extends \yii\db\ActiveRecord
     }
 
     const STATUS_STOCK = 1; const STATUS_OUT = 2; const STATUS_SIAP_KIRIM = 3; const STATUS_SURAT_JALAN = 4; const STATUS_MUTASI_EF = 5; const STATUS_PINDAH_GUDANG = 6; const STATUS_MUTASI_PROCESSING = 7;
+    const SIAP_KIRIM_TYPE_1 = 1;
+    const SIAP_KIRIM_TYPE_2 = 2;
+
+    /**
+     * @return array
+     */
+    public static function siapKirimTypeOptions()
+    {
+        return [
+            self::SIAP_KIRIM_TYPE_1 => 'Pengiriman 1',
+            self::SIAP_KIRIM_TYPE_2 => 'Pengiriman 2',
+        ];
+    }
+
+    /**
+     * @return \yii\db\ActiveQuery
+     */
+    public function getSiapKirimByUser()
+    {
+        return $this->hasOne(\common\models\User::className(), ['id' => 'siap_kirim_by']);
+    }
+
+    /**
+     * @return string
+     */
+    public function getSiapKirimByName()
+    {
+        return $this->siapKirimByUser ? $this->siapKirimByUser->full_name : '-';
+    }
     /**
      * @return array
      */
@@ -180,8 +209,8 @@ class TrnGudangJadi extends \yii\db\ActiveRecord
          return [
              [['wo_id', 'source', 'qty', 'date', 'created_at', 'created_by'], 'required'],
 
-             [['wo_id', 'unit', 'qty', 'no_urut', 'created_at', 'created_by', 'updated_at', 'updated_by', 'no_memo_ganti_greige', 'no_memo_repair', 'id_from', 'trans_from', 'qr_code', 'qr_code_desc', 'retur_from_id'], 'default', 'value' => null],
-             [['wo_id', 'no_urut', 'status', 'created_at', 'created_by', 'updated_at', 'updated_by', 'id_from', 'retur_from_id'], 'integer'],
+             [['wo_id', 'unit', 'qty', 'no_urut', 'created_at', 'created_by', 'updated_at', 'updated_by', 'no_memo_ganti_greige', 'no_memo_repair', 'id_from', 'trans_from', 'qr_code', 'qr_code_desc', 'retur_from_id', 'siap_kirim_type', 'siap_kirim_by'], 'default', 'value' => null],
+             [['wo_id', 'no_urut', 'status', 'created_at', 'created_by', 'updated_at', 'updated_by', 'id_from', 'retur_from_id', 'siap_kirim_type', 'siap_kirim_by'], 'integer'],
 
              ['qty', 'number'],
 

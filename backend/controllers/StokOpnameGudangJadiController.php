@@ -515,6 +515,7 @@ class StokOpnameGudangJadiController extends Controller
             if ($artikelFilter !== '') {
                 $query->andWhere([
                     'or',
+                    ['ilike', "COALESCE(t.article, '')", $artikelFilter],
                     ['ilike', "COALESCE(mo.article, '')", $artikelFilter],
                     ['ilike', "COALESCE(sc_g.artikel_sc, '')", $artikelFilter],
                 ]);
@@ -665,6 +666,7 @@ class StokOpnameGudangJadiController extends Controller
         if ($artikelFilter !== '') {
             $query->andWhere([
                 'or',
+                ['ilike', "COALESCE(t.article, '')", $artikelFilter],
                 ['ilike', "COALESCE(mo.article, '')", $artikelFilter],
                 ['ilike', "COALESCE(sc_g.artikel_sc, '')", $artikelFilter],
             ]);
@@ -846,6 +848,7 @@ class StokOpnameGudangJadiController extends Controller
             if ($artikelFilter !== '') {
                 $query->andWhere([
                     'or',
+                    ['ilike', "COALESCE(t.article, '')", $artikelFilter],
                     ['ilike', "COALESCE(mo.article, '')", $artikelFilter],
                     ['ilike', "COALESCE(sc_g.artikel_sc, '')", $artikelFilter],
                 ]);

@@ -42,10 +42,15 @@ use yii\web\JsExpression;
 
     <div class="box-footer">
         <p>
-            <?=Html::a('Set Sebagai Siap Kirim', ['set-siap-kirim'], [
+            <?=Html::a('Set Siap Kirim (Pengiriman 1)', ['set-siap-kirim', 'type' => 1], [
                 'class' => 'btn btn-info',
                 'onclick' => 'readyForSend(event);',
-                'title' => 'Set Sebagai Siap Kirim'
+                'title' => 'Set Sebagai Siap Kirim (Pengiriman 1)'
+            ])
+            .' '.Html::a('Set Siap Kirim (Pengiriman 2)', ['set-siap-kirim', 'type' => 2], [
+                'class' => 'btn btn-primary',
+                'onclick' => 'readyForSend(event);',
+                'title' => 'Set Sebagai Siap Kirim (Pengiriman 2 / Bebas)'
             ])
             .' '.Html::a('Set Sebagai Stock', ['set-stock'], [
                 'class' => 'btn btn-default',
