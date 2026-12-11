@@ -22,7 +22,7 @@ class TrnBuyPfpSearch extends TrnBuyPfp
     public function rules()
     {
         return [
-            [['id', 'greige_group_id', 'greige_id', 'jenis', 'status', 'created_at', 'created_by', 'updated_at', 'updated_by', 'approval_id', 'approval_time', 'pfp_jenis_gudang', 'jenis_printing'], 'integer'],
+            [['id', 'greige_group_id', 'greige_id', 'jenis', 'kategori', 'status', 'created_at', 'created_by', 'updated_at', 'updated_by', 'approval_id', 'approval_time', 'pfp_jenis_gudang', 'jenis_printing'], 'integer'],
             [['no_referensi', 'no_document', 'vendor', 'note', 'date', 'reject_note', 'color', 'greigeGroupNamaKain', 'greigeNamaKain', 'dateRange'], 'safe'],
         ];
     }
@@ -99,6 +99,7 @@ class TrnBuyPfpSearch extends TrnBuyPfp
             'trn_buy_pfp.greige_id' => $this->greige_id,
             'trn_buy_pfp.status' => $this->status,
             'trn_buy_pfp.jenis' => $this->jenis,
+            'trn_buy_pfp.kategori' => $this->kategori,
             'trn_buy_pfp.no_referensi' => $this->no_referensi,
             'trn_buy_pfp.date' => $this->date,
             'trn_buy_pfp.created_at' => $this->created_at,

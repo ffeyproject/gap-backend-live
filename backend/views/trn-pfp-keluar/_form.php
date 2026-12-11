@@ -16,6 +16,11 @@ use kartik\widgets\ActiveForm;
 
 \backend\assets\DataTablesAsset::register($this);
 
+$pfpGudangLabels = [
+    TrnStockGreige::PFP_JG_ONE => 'Gudang 1 (Gd Greige)',
+    TrnStockGreige::PFP_JG_TWO => 'Gudang 2 (Processing)',
+];
+
 $keluarItems = [];
 if(!$model->isNewRecord){
     foreach ($modelsItem as $modelItem) {
@@ -29,7 +34,7 @@ if(!$model->isNewRecord){
             'asal_greige' => $modelStock->asal_greige,
             'asal_greige_name' => $modelStock::asalGreigeOptions()[$modelStock->asal_greige],
             'jenis_gudang' => $modelStock->jenis_gudang,
-            'jenis_gudang_name' => $modelStock->pfpJenisGudangName,
+            'jenis_gudang_name' => $pfpGudangLabels[$modelStock->pfp_jenis_gudang] ?? ($modelStock->pfp_jenis_gudang === null ? 'Gudang 1 (Gd Greige)' : '-'),
             /*'grade' => $modelStock->grade,
             'grade_name' => $modelStock::gradeOptions()[$modelStock->grade],
             'lot_lusi' => $modelStock->lot_lusi,
@@ -127,7 +132,7 @@ if(!$model->isNewRecord){
                     'class' => 'kartik\grid\ActionColumn',
                     'template'=>'{view}',
                     'buttons'=>[
-                        'view' => function($url, $model, $key){
+                        'view' => function($url, $model, $key) use ($pfpGudangLabels){
                             /* @var $model TrnStockGreige*/
                             $data = [
                                 'id' => $model->id,
@@ -138,7 +143,7 @@ if(!$model->isNewRecord){
                                 'asal_greige' => $model->asal_greige,
                                 'asal_greige_name' => $model::asalGreigeOptions()[$model->asal_greige],
                                 'jenis_gudang' => $model->jenis_gudang,
-                                'jenis_gudang_name' => $model->pfpJenisGudangName,
+                                'jenis_gudang_name' => $pfpGudangLabels[$model->pfp_jenis_gudang] ?? ($model->pfp_jenis_gudang === null ? 'Gudang 1 (Gd Greige)' : '-'),
                             ];
                             $dataStr = \yii\helpers\Json::encode($data);
                             return Html::a('<span class="glyphicon glyphicon-plus-sign" aria-hidden="true"></span>', '#', [
@@ -252,13 +257,14 @@ if(!$model->isNewRecord){
                 ],
                 [
                     'attribute'=>'pfp_jenis_gudang',
-                    'value'=>function($data){
+                    'label'=>'Jenis Gudang PFP',
+                    'value'=>function($data) use ($pfpGudangLabels){
                         /* @var $data TrnStockGreige*/
-                        return ($data->pfp_jenis_gudang !== null && isset($data::pfpJenisGudangOptions()[$data->pfp_jenis_gudang])) ? $data::pfpJenisGudangOptions()[$data->pfp_jenis_gudang] : '-';
+                        return $pfpGudangLabels[$data->pfp_jenis_gudang] ?? ($data->pfp_jenis_gudang === null ? 'Gudang 1 (Gd Greige)' : '-');
                     },
                     'filterType' => GridView::FILTER_SELECT2,
                     'filterWidgetOptions' => [
-                        'data' => TrnStockGreige::pfpJenisGudangOptions(),
+                        'data' => $pfpGudangLabels,
                         'options' => ['placeholder' => '...'],
                         'pluginOptions' => [
                             'allowClear' => true

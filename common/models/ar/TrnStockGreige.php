@@ -81,6 +81,22 @@ class TrnStockGreige extends \yii\db\ActiveRecord
         return ($this->jenis_printing !== null && isset(self::jenisPrintingOptions()[$this->jenis_printing])) ? self::jenisPrintingOptions()[$this->jenis_printing] : '';
     }
 
+    /**
+     * @return string
+     */
+    public function getKategoriName()
+    {
+        $kat = $this->kategori;
+        if ($kat === null && !empty($this->no_document)) {
+            $kat = TrnBuyPfp::find()
+                ->select('kategori')
+                ->where(['no_document' => $this->no_document, 'greige_id' => $this->greige_id])
+                ->scalar();
+        }
+        $opts = TrnBuyPfp::kategoriOptions();
+        return ($kat !== null && $kat !== false && isset($opts[(int)$kat])) ? $opts[(int)$kat] : '-';
+    }
+
     const ASAL_GREIGE_WJL = 1;
     const ASAL_GREIGE_BELI = 2;
     const ASAL_GREIGE_RAPIER = 3;
@@ -230,6 +246,8 @@ class TrnStockGreige extends \yii\db\ActiveRecord
 
             ['pfp_jenis_gudang', 'in', 'range' => [self::PFP_JG_ONE, self::PFP_JG_TWO]],
             ['jenis_printing', 'in', 'range' => [self::JENIS_PRINTING_DIGITAL, self::JENIS_PRINTING_KONVENSIONAL]],
+            ['kategori', 'integer'],
+            ['kategori', 'in', 'range' => [TrnBuyPfp::KATEGORI_PFP_LOKAL, TrnBuyPfp::KATEGORI_PFP_IMPORT, TrnBuyPfp::KATEGORI_RFD]],
 
             ['status_tsd', 'default', 'value'=>self::STATUS_TSD_SM],
             ['status_tsd', 'in', 'range' => [self::STATUS_TSD_SM, self::STATUS_TSD_ST, self::STATUS_TSD_SA, self::STATUS_TSD_NORMAL, self::STATUS_TSD_LAIN_LAIN, self::STATUS_TSD_TSD, self::STATUS_TSD_PUTIH]],

@@ -34,8 +34,12 @@ class TrnStockPfpController extends Controller
      */
     public function actionIndex()
     {
-        $searchModel = new TrnStockGreigeSearch(['jenis_gudang'=>TrnStockGreige::JG_PFP]);
-        $dataProvider = $searchModel->search(Yii::$app->request->queryParams);
+        $params = Yii::$app->request->queryParams;
+        $searchModel = new TrnStockGreigeSearch(['jenis_gudang' => TrnStockGreige::JG_PFP]);
+        if (!isset($params['TrnStockGreigeSearch']) || !array_key_exists('status', $params['TrnStockGreigeSearch'])) {
+            $searchModel->status = TrnStockGreige::STATUS_VALID;
+        }
+        $dataProvider = $searchModel->search($params);
         $dataProvider->query->andWhere(['or', ['!=', 'trn_stock_greige.pfp_jenis_gudang', TrnStockGreige::PFP_JG_TWO], ['trn_stock_greige.pfp_jenis_gudang' => null]]);
 
         return $this->render('index', [

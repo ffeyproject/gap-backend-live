@@ -125,6 +125,9 @@ class TrnKartuProsesPrintingItemController extends Controller
                         if ($originalStock === null || $originalStock->status != TrnStockGreige::STATUS_VALID) {
                             throw new ForbiddenHttpException("Stock dengan ID {$stockId} tidak ditemukan atau status tidak valid.");
                         }
+                        if ((int)$originalStock->jenis_gudang === TrnStockGreige::JG_PFP && (int)$originalStock->pfp_jenis_gudang !== TrnStockGreige::PFP_JG_TWO) {
+                            throw new ForbiddenHttpException("Stock PFP dengan ID {$stockId} harus berasal dari Gudang 2.");
+                        }
 
                         $panjangAsli = (float)$originalStock->panjang_m;
                         $usedQty = ($isDigital && isset($customQtys[$stockId])) ? (float)$customQtys[$stockId] : $panjangAsli;

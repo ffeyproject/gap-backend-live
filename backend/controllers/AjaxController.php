@@ -1424,10 +1424,12 @@ class AjaxController extends Controller
                     $qStockOptionList->andWhere(['not in', 'id', $selectedItems]);
                 }
 
+                if ((int)$jenisGudang === TrnStockGreige::JG_PFP) {
+                    $qStockOptionList->andWhere(['trn_stock_greige.pfp_jenis_gudang' => TrnStockGreige::PFP_JG_TWO]);
+                }
+
                 $kartuPrinting = TrnKartuProsesPrinting::findOne($kartuProsesId);
                 if ($kartuPrinting !== null && !empty($kartuPrinting->jenis_printing)) {
-                    // Hanya stock PFP Gudang 2 (pfp_jenis_gudang = 2) yang difilter jenis_printing.
-                    // Stock Gudang 1 (dari /trn-buy-pfp) dan lainnya tidak diganggu.
                     $qStockOptionList->andWhere([
                         'or',
                         ['!=', 'trn_stock_greige.pfp_jenis_gudang', TrnStockGreige::PFP_JG_TWO],
@@ -1448,8 +1450,12 @@ class AjaxController extends Controller
                 break;
         }
 
-        if ($qty > 0) {
-            $qStockOptionList->andWhere(['panjang_m' => $qty]);
+        if ($qty !== null && is_numeric($qty) && (float)$qty > 0) {
+            $qStockOptionList->andWhere([
+                'or',
+                ['trn_stock_greige.panjang_m' => (float)$qty],
+                ['ilike', new \yii\db\Expression('CAST(trn_stock_greige.panjang_m AS TEXT)'), $qty],
+            ]);
         }
 
         // Filter grade

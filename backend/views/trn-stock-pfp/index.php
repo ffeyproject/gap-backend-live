@@ -122,24 +122,38 @@ $this->params['breadcrumbs'][] = $this->title;
                     ],
                 ],
             ],
-            /*[
-                'attribute'=>'jenis_gudang',
-                'value'=>'jenisGudangName',
+            [
+                'attribute'=>'jenis_pfp',
+                'label'=>'Jenis',
+                'value'=>function($data){
+                    /* @var $data TrnStockGreige*/
+                    switch ($data->asal_greige) {
+                        case TrnStockGreige::ASAL_GREIGE_BELI:
+                            return 'Beli';
+                        case TrnStockGreige::ASAL_GREIGE_MAKLOON:
+                            return 'Hasil Makloon';
+                        case TrnStockGreige::ASAL_GREIGE_LAIN_LAIN:
+                            return 'Lain-lain';
+                        default:
+                            return $data->asalGreigeName ?: '-';
+                    }
+                },
                 'filterType' => GridView::FILTER_SELECT2,
                 'filterWidgetOptions' => [
-                    'data' => TrnStockGreige::jenisGudangOptions(),
+                    'data' => \common\models\ar\TrnBuyPfp::jenisOptions(),
                     'options' => ['placeholder' => '...'],
                     'pluginOptions' => [
                         'allowClear' => true
                     ],
                 ],
-            ],*/
+            ],
             [
-                'attribute'=>'pfp_jenis_gudang',
-                'value'=>'pfpJenisGudangName',
+                'attribute'=>'kategori',
+                'label'=>'Kategori',
+                'value'=>'kategoriName',
                 'filterType' => GridView::FILTER_SELECT2,
                 'filterWidgetOptions' => [
-                    'data' => [TrnStockGreige::PFP_JG_ONE => 'Gudang 1'],
+                    'data' => \common\models\ar\TrnBuyPfp::kategoriOptions(),
                     'options' => ['placeholder' => '...'],
                     'pluginOptions' => [
                         'allowClear' => true

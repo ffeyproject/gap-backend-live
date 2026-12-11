@@ -278,7 +278,8 @@ class TrnBuyPfpController extends Controller
                     'created_by' => $uid,
                     'updated_at' => $ts,
                     'updated_by' => $uid,
-                    'color' => $model->color
+                    'color' => $model->color,
+                    'kategori' => $model->kategori,
 
                 ]);
                 if(!$flag = $cmd1->execute() > 0){

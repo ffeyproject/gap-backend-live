@@ -56,7 +56,7 @@ use yii\web\View;
                     </div>
 
                     <div class="row">
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <?= $form->field($model, 'jenis')->widget(Select2::class, [
                                 'data' => $model::jenisOptions(),
                                 'options' => ['placeholder' => 'Pilih ...'],
@@ -66,7 +66,17 @@ use yii\web\View;
                             ]) ?>
                         </div>
 
-                        <div class="col-md-6"><?= $form->field($model, 'no_referensi')->textInput(['maxlength' => true]) ?></div>
+                        <div class="col-md-4">
+                            <?= $form->field($model, 'kategori')->widget(Select2::class, [
+                                'data' => $model::kategoriOptions(),
+                                'options' => ['placeholder' => 'Pilih kategori ...'],
+                                'pluginOptions' => [
+                                    'allowClear' => true
+                                ],
+                            ]) ?>
+                        </div>
+
+                        <div class="col-md-4"><?= $form->field($model, 'no_referensi')->textInput(['maxlength' => true]) ?></div>
                     </div>
 
                     <div class="row">

@@ -75,6 +75,18 @@ $this->params['breadcrumbs'][] = $this->title;
                     ],
                 ],
             ],
+            [
+                'attribute'=>'kategori',
+                'value'=>'kategoriName',
+                'filterType' => GridView::FILTER_SELECT2,
+                'filterWidgetOptions' => [
+                    'data' => TrnBuyPfp::kategoriOptions(),
+                    'options' => ['placeholder' => '...'],
+                    'pluginOptions' => [
+                        'allowClear' => true
+                    ],
+                ],
+            ],
             'no_referensi',
             'no_document',
             'vendor',

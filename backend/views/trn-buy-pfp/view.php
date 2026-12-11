@@ -54,6 +54,7 @@ $unit = $model->greigeGroup->unitName;
                                 'label'=>'Greige'
                             ],
                             'jenisName',
+                            'kategoriName',
                             'no_referensi',
                             'no_document',
                             'vendor',

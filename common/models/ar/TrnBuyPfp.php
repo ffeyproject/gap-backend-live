@@ -27,6 +27,7 @@ use yii\behaviors\TimestampBehavior;
  * @property string|null $reject_note
  * @property string|null $color
  * @property int $jenis 1=Beli, 2=Hasil Makloon, 3=Lain-lain
+ * @property int|null $kategori 1=PFP Lokal, 2=PFP Import, 3=RFD
  * @property string|null $no_referensi
  * @property int|null $pfp_jenis_gudang 1=Gudang 1, 2=Gudang 2
  * @property int|null $jenis_printing 1=Digital Printing, 2=Konvensional
@@ -64,6 +65,28 @@ class TrnBuyPfp extends \yii\db\ActiveRecord
     */
     public function getJenisName(){
         return self::jenisOptions()[$this->jenis];
+    }
+
+    const KATEGORI_PFP_LOKAL = 1;
+    const KATEGORI_PFP_IMPORT = 2;
+    const KATEGORI_RFD = 3;
+
+    /**
+     * @return array
+     */
+    public static function kategoriOptions(){
+        return [
+            self::KATEGORI_PFP_LOKAL => 'PFP Lokal',
+            self::KATEGORI_PFP_IMPORT => 'PFP Import',
+            self::KATEGORI_RFD => 'RFD',
+        ];
+    }
+
+    /**
+     * @return string
+     */
+    public function getKategoriName(){
+        return isset(self::kategoriOptions()[$this->kategori]) ? self::kategoriOptions()[$this->kategori] : '-';
     }
 
     /**
@@ -116,9 +139,10 @@ class TrnBuyPfp extends \yii\db\ActiveRecord
     public function rules()
     {
         return [
-            [['greige_id', 'no_document', 'vendor', 'date', 'color', 'jenis'], 'required'],
+            [['greige_id', 'no_document', 'vendor', 'date', 'color', 'jenis', 'kategori'], 'required'],
             [['greige_group_id', 'greige_id', 'created_at', 'created_by', 'updated_at', 'updated_by', 'approval_time', 'approval_id'], 'default', 'value' => null],
-            [['greige_group_id', 'greige_id', 'status', 'created_at', 'created_by', 'updated_at', 'updated_by', 'approval_time', 'approval_id', 'jenis', 'pfp_jenis_gudang', 'jenis_printing'], 'integer'],
+            [['greige_group_id', 'greige_id', 'status', 'created_at', 'created_by', 'updated_at', 'updated_by', 'approval_time', 'approval_id', 'jenis', 'kategori', 'pfp_jenis_gudang', 'jenis_printing'], 'integer'],
+            ['kategori', 'in', 'range' => [self::KATEGORI_PFP_LOKAL, self::KATEGORI_PFP_IMPORT, self::KATEGORI_RFD]],
             [['note', 'reject_note'], 'string'],
             [['date'], 'date', 'format'=>'php:Y-m-d'],
             ['status', 'default', 'value'=>self::STATUS_DRAFT],
@@ -153,6 +177,8 @@ class TrnBuyPfp extends \yii\db\ActiveRecord
             'reject_note' => 'Reject Note',
             'color' => 'Color',
             'jenis' => 'Jenis',
+            'kategori' => 'Kategori',
+            'kategoriName' => 'Kategori',
             'no_referensi' => 'No. Referensi',
             'jenisName' => 'Jenis',
             'pfp_jenis_gudang' => 'Gudang PFP',
