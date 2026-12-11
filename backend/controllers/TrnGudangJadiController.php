@@ -60,6 +60,269 @@ class TrnGudangJadiController extends Controller
     }
 
     /**
+     * Rekap Penerimaan (Masuk) dan Pengeluaran (Kirim) Gudang Jadi berdasarkan rentang tanggal.
+     * @return mixed
+     */
+    public function actionRekapMasukKeluar()
+    {
+        $request = Yii::$app->request;
+        $dateRange = trim((string)$request->get('dateRange', ''));
+        if ($dateRange === '') {
+            $fromDate = date('Y-m-01');
+            $toDate = date('Y-m-d');
+            $dateRange = $fromDate . ' to ' . $toDate;
+        } else {
+            $parts = explode(' to ', $dateRange);
+            $fromDate = trim($parts[0] ?? date('Y-m-01'));
+            $toDate = trim($parts[1] ?? $fromDate);
+            $fromTs = strtotime($fromDate);
+            $toTs = strtotime($toDate);
+            if ($fromTs === false || $toTs === false) {
+                $fromDate = date('Y-m-01');
+                $toDate = date('Y-m-d');
+            } else {
+                if ($toTs < $fromTs) {
+                    $tmp = $fromDate;
+                    $fromDate = $toDate;
+                    $toDate = $tmp;
+                    $fromTs = strtotime($fromDate);
+                    $toTs = strtotime($toDate);
+                }
+                if (($toTs - $fromTs) > (31 * 86400)) {
+                    $toDate = date('Y-m-d', strtotime($fromDate . ' +31 days'));
+                    Yii::$app->session->setFlash('warning', 'Rentang tanggal maksimal 1 bulan (31 hari).');
+                }
+            }
+            $dateRange = $fromDate . ' to ' . $toDate;
+        }
+
+        $woFilter = trim((string)$request->get('wo_no', ''));
+        $motifFilter = trim((string)$request->get('motif', ''));
+        $buyerFilter = trim((string)$request->get('buyer', ''));
+
+        // 1. PENERIMAAN (MASUK) - trn_gudang_jadi
+        $masukQuery = (new \yii\db\Query())
+            ->from(['gj' => TrnGudangJadi::tableName()])
+            ->leftJoin(['wo' => 'trn_wo'], 'gj.wo_id = wo.id')
+            ->leftJoin(['g' => 'mst_greige'], 'wo.greige_id = g.id')
+            ->leftJoin(['mo' => 'trn_mo'], 'wo.mo_id = mo.id')
+            ->leftJoin(['sc_g' => 'trn_sc_greige'], 'mo.sc_greige_id = sc_g.id')
+            ->leftJoin(['sc' => 'trn_sc'], 'sc_g.sc_id = sc.id')
+            ->leftJoin(['cust' => 'mst_customer'], 'sc.cust_id = cust.id')
+            ->where(['between', 'gj.date', $fromDate, $toDate]);
+
+        if ($woFilter !== '') {
+            $masukQuery->andWhere(['ilike', 'wo.no', $woFilter]);
+        }
+        if ($motifFilter !== '') {
+            $masukQuery->andWhere(['ilike', 'g.nama_kain', $motifFilter]);
+        }
+        if ($buyerFilter !== '') {
+            $masukQuery->andWhere(['ilike', 'cust.name', $buyerFilter]);
+        }
+
+        $masukUnitRows = (clone $masukQuery)
+            ->select([
+                'unit' => 'gj.unit',
+                'total_roll' => 'COUNT(gj.id)',
+                'total_qty' => new \yii\db\Expression('COALESCE(SUM(gj.qty), 0)'),
+            ])
+            ->groupBy(['gj.unit'])
+            ->all();
+
+        $masukSourceRows = (clone $masukQuery)
+            ->select([
+                'source' => 'gj.source',
+                'trans_from' => 'gj.trans_from',
+                'total_roll' => 'COUNT(gj.id)',
+                'total_qty' => new \yii\db\Expression('COALESCE(SUM(gj.qty), 0)'),
+            ])
+            ->groupBy(['gj.source', 'gj.trans_from'])
+            ->orderBy(['gj.source' => SORT_ASC, 'gj.trans_from' => SORT_ASC])
+            ->all();
+
+        $masukDetails = (clone $masukQuery)
+            ->select([
+                'date' => 'gj.date',
+                'source' => 'gj.source',
+                'trans_from' => 'gj.trans_from',
+                'wo_no' => 'wo.no',
+                'motif' => 'g.nama_kain',
+                'buyer' => 'cust.name',
+                'color' => 'gj.color',
+                'unit' => 'gj.unit',
+                'total_roll' => 'COUNT(gj.id)',
+                'total_qty' => new \yii\db\Expression('COALESCE(SUM(gj.qty), 0)'),
+            ])
+            ->groupBy(['gj.date', 'gj.source', 'gj.trans_from', 'wo.no', 'g.nama_kain', 'cust.name', 'gj.color', 'gj.unit'])
+            ->orderBy(['gj.date' => SORT_DESC, 'wo.no' => SORT_ASC])
+            ->all();
+
+        // 2. PENGELUARAN (KIRIM) - TrnKirimBuyerHeader (Posted) + JualExFinish
+        $kirimQuery = (new \yii\db\Query())
+            ->from(['h' => 'trn_kirim_buyer_header'])
+            ->innerJoin(['b' => 'trn_kirim_buyer'], 'b.header_id = h.id')
+            ->innerJoin(['i' => 'trn_kirim_buyer_item'], 'i.kirim_buyer_id = b.id')
+            ->leftJoin(['s' => TrnGudangJadi::tableName()], 's.id = i.stock_id')
+            ->leftJoin(['wo' => 'trn_wo'], 'b.wo_id = wo.id')
+            ->leftJoin(['g' => 'mst_greige'], 'wo.greige_id = g.id')
+            ->leftJoin(['cust' => 'mst_customer'], 'h.customer_id = cust.id')
+            ->where(['h.status' => 2]) // STATUS_POSTED
+            ->andWhere(['between', 'h.date', $fromDate, $toDate]);
+
+        if ($woFilter !== '') {
+            $kirimQuery->andWhere(['ilike', 'wo.no', $woFilter]);
+        }
+        if ($motifFilter !== '') {
+            $kirimQuery->andWhere(['ilike', new \yii\db\Expression("COALESCE(g.nama_kain, b.nama_kain_alias, '')"), $motifFilter]);
+        }
+        if ($buyerFilter !== '') {
+            $kirimQuery->andWhere([
+                'or',
+                ['ilike', "COALESCE(h.nama_buyer, '')", $buyerFilter],
+                ['ilike', "COALESCE(cust.name, '')", $buyerFilter],
+            ]);
+        }
+
+        $kirimSjCount = (int)(clone $kirimQuery)->count('DISTINCT h.id');
+
+        $kirimUnitRows = (clone $kirimQuery)
+            ->select([
+                'unit' => new \yii\db\Expression('COALESCE(s.unit, b.unit)'),
+                'total_roll' => 'COUNT(i.id)',
+                'total_qty' => new \yii\db\Expression('COALESCE(SUM(i.qty), 0)'),
+            ])
+            ->groupBy([new \yii\db\Expression('COALESCE(s.unit, b.unit)')])
+            ->all();
+
+        $kirimDetails = (clone $kirimQuery)
+            ->select([
+                'header_id' => 'h.id',
+                'date' => 'h.date',
+                'no_sj' => 'h.no',
+                'buyer' => new \yii\db\Expression("COALESCE(NULLIF(h.nama_buyer, ''), cust.name, '-')"),
+                'is_export' => new \yii\db\Expression('COALESCE(h.is_export, false)'),
+                'is_bebas' => new \yii\db\Expression('COALESCE(h.is_bebas, false)'),
+                'wo_nos' => new \yii\db\Expression("STRING_AGG(DISTINCT wo.no, ', ')"),
+                'unit' => new \yii\db\Expression('COALESCE(s.unit, b.unit)'),
+                'total_roll' => 'COUNT(i.id)',
+                'total_qty' => new \yii\db\Expression('COALESCE(SUM(i.qty), 0)'),
+            ])
+            ->groupBy(['h.id', 'h.date', 'h.no', 'h.nama_buyer', 'cust.name', 'h.is_export', 'h.is_bebas', new \yii\db\Expression('COALESCE(s.unit, b.unit)')])
+            ->orderBy(['h.date' => SORT_DESC, 'h.id' => SORT_DESC])
+            ->all();
+
+        // Jual Ex Finish (jika tidak filter motif karena item ex finish bisa dari retur/gd jadi)
+        $efQuery = (new \yii\db\Query())
+            ->from(['jef' => 'jual_ex_finish'])
+            ->innerJoin(['jfi' => 'jual_ex_finish_item'], 'jfi.jual_id = jef.id')
+            ->leftJoin(['cust' => 'mst_customer'], 'jef.customer_id = cust.id')
+            ->where(['between', 'jef.tanggal_pengiriman', $fromDate, $toDate]);
+
+        if ($woFilter !== '') {
+            $efQuery->andWhere(['ilike', "COALESCE(jfi.no_wo, '')", $woFilter]);
+        }
+        if ($buyerFilter !== '') {
+            $efQuery->andWhere(['ilike', "COALESCE(cust.name, '')", $buyerFilter]);
+        }
+        if ($motifFilter !== '') {
+            $efQuery->andWhere('0=1');
+        }
+
+        $efDocCount = (int)(clone $efQuery)->count('DISTINCT jef.id');
+        $efUnitRows = (clone $efQuery)
+            ->select([
+                'unit' => 'jfi.unit',
+                'total_roll' => 'COUNT(jfi.id)',
+                'total_qty' => new \yii\db\Expression('COALESCE(SUM(jfi.qty), 0)'),
+            ])
+            ->groupBy(['jfi.unit'])
+            ->all();
+
+        $efDetails = (clone $efQuery)
+            ->select([
+                'ef_id' => 'jef.id',
+                'date' => 'jef.tanggal_pengiriman',
+                'no_sj' => 'jef.no',
+                'buyer' => new \yii\db\Expression("COALESCE(cust.name, '-')"),
+                'wo_nos' => new \yii\db\Expression("STRING_AGG(DISTINCT jfi.no_wo, ', ')"),
+                'unit' => 'jfi.unit',
+                'total_roll' => 'COUNT(jfi.id)',
+                'total_qty' => new \yii\db\Expression('COALESCE(SUM(jfi.qty), 0)'),
+            ])
+            ->groupBy(['jef.id', 'jef.tanggal_pengiriman', 'jef.no', 'cust.name', 'jfi.unit'])
+            ->orderBy(['jef.tanggal_pengiriman' => SORT_DESC, 'jef.id' => SORT_DESC])
+            ->all();
+
+        $initUnitSummary = function () {
+            return ['total_roll' => 0, 'qty_yard' => 0.0, 'qty_meter' => 0.0, 'qty_pcs' => 0.0, 'qty_kg' => 0.0];
+        };
+        $accumulateUnits = function (&$target, $rows) {
+            foreach ($rows as $r) {
+                $roll = (int)$r['total_roll'];
+                $qty = (float)$r['total_qty'];
+                $unit = (int)$r['unit'];
+                $target['total_roll'] += $roll;
+                switch ($unit) {
+                    case \common\models\ar\MstGreigeGroup::UNIT_YARD:
+                        $target['qty_yard'] += $qty;
+                        break;
+                    case \common\models\ar\MstGreigeGroup::UNIT_METER:
+                        $target['qty_meter'] += $qty;
+                        break;
+                    case \common\models\ar\MstGreigeGroup::UNIT_PCS:
+                        $target['qty_pcs'] += $qty;
+                        break;
+                    case \common\models\ar\MstGreigeGroup::UNIT_KILOGRAM:
+                        $target['qty_kg'] += $qty;
+                        break;
+                }
+            }
+        };
+
+        $summaryMasuk = $initUnitSummary();
+        $accumulateUnits($summaryMasuk, $masukUnitRows);
+
+        $summaryKeluar = $initUnitSummary();
+        $summaryKeluar['total_sj'] = $kirimSjCount + $efDocCount;
+        $accumulateUnits($summaryKeluar, $kirimUnitRows);
+        $accumulateUnits($summaryKeluar, $efUnitRows);
+
+        // Gabungkan rincian pengiriman ke buyer + jual ex finish urut tanggal terbaru
+        $keluarDetails = [];
+        foreach ($kirimDetails as $kd) {
+            $tipe = $kd['is_bebas'] ? 'Pengiriman 2' : ($kd['is_export'] ? 'Pengiriman 1 (Export)' : 'Pengiriman 1 (Lokal)');
+            $kd['sumber'] = $tipe;
+            $kd['url'] = $kd['is_bebas']
+                ? ['/trn-kirim-buyer2/view', 'id' => $kd['header_id']]
+                : ['/trn-kirim-buyer-header/view', 'id' => $kd['header_id']];
+            $keluarDetails[] = $kd;
+        }
+        foreach ($efDetails as $ed) {
+            $ed['sumber'] = 'Jual Ex Finish';
+            $ed['url'] = ['/jual-ex-finish/view', 'id' => $ed['ef_id']];
+            $keluarDetails[] = $ed;
+        }
+        usort($keluarDetails, function ($a, $b) {
+            return strcmp((string)$b['date'], (string)$a['date']);
+        });
+
+        return $this->render('rekap-masuk-keluar', [
+            'dateRange' => $dateRange,
+            'fromDate' => $fromDate,
+            'toDate' => $toDate,
+            'woFilter' => $woFilter,
+            'motifFilter' => $motifFilter,
+            'buyerFilter' => $buyerFilter,
+            'summaryMasuk' => $summaryMasuk,
+            'summaryKeluar' => $summaryKeluar,
+            'masukSourceRows' => $masukSourceRows,
+            'masukDetails' => $masukDetails,
+            'keluarDetails' => $keluarDetails,
+        ]);
+    }
+
+    /**
      * Lists all TrnGudangJadi models with status OUT/Keluar.
      * @return mixed
      */

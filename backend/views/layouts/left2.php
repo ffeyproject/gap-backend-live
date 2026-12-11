@@ -769,6 +769,10 @@ $moduleId = $controller->module->id;
                         'active' => $moduleId=='app-backend' && $controllerId == 'trn-gudang-jadi' && $actionId == 'rekap'
                     ],
                     [
+                        'label' => 'Rekap Masuk & Keluar', 'icon' => 'circle', 'url' => ['/trn-gudang-jadi/rekap-masuk-keluar'],
+                        'active' => $moduleId=='app-backend' && $controllerId == 'trn-gudang-jadi' && $actionId == 'rekap-masuk-keluar'
+                    ],
+                    [
                         'label' => 'Rekap Pengiriman (Posted)', 'icon' => 'circle', 'url' => ['/trn-kirim-buyer-header/rekap-pengiriman'],
                         'active' => $moduleId=='app-backend' && $controllerId == 'trn-kirim-buyer-header' && $actionId == 'rekap-pengiriman'
                     ],
