@@ -41,6 +41,7 @@ class TrnMoController extends Controller
                 'class' => VerbFilter::className(),
                 'actions' => [
                     'delete' => ['POST'],
+                    'reopen' => ['POST'],
                 ],
             ],
         ];
@@ -394,6 +395,51 @@ class TrnMoController extends Controller
         }
 
         throw new MethodNotAllowedHttpException('Metode tidak diijinkan.');
+    }
+
+    /**
+     * Membuka kembali (re-open) MO yang berstatus Closed menjadi Disetujui (STATUS_APPROVED).
+     * @param integer $id
+     * @return mixed
+     * @throws NotFoundHttpException if the model cannot be found
+     */
+    public function actionReopen($id)
+    {
+        $model = $this->findModel($id);
+
+        if ($model->status != $model::STATUS_CLOSED) {
+            Yii::$app->session->setFlash('error', 'Status tidak valid, hanya MO berstatus Closed yang dapat dibuka kembali.');
+            return $this->redirect(['view', 'id' => $model->id]);
+        }
+
+        $transaction = Yii::$app->db->beginTransaction();
+        try {
+            $model->status = $model::STATUS_APPROVED;
+            $model->closed_at = null;
+            $model->closed_by = null;
+            $model->closed_note = null;
+            if (!$model->save(false, ['status', 'closed_at', 'closed_by', 'closed_note'])) {
+                $transaction->rollBack();
+                Yii::$app->session->setFlash('error', 'Gagal membuka kembali MO.');
+                return $this->redirect(['view', 'id' => $model->id]);
+            }
+
+            if ($model->scGreige && $model->scGreige->closed) {
+                Yii::$app->db->createCommand()->update(
+                    TrnScGreige::tableName(),
+                    ['closed' => false, 'closing_note' => null],
+                    ['id' => $model->sc_greige_id]
+                )->execute();
+            }
+
+            $transaction->commit();
+            Yii::$app->session->setFlash('success', 'MO berhasil dibuka kembali (status: Disetujui).');
+        } catch (\Throwable $e) {
+            $transaction->rollBack();
+            Yii::$app->session->setFlash('error', 'Gagal membuka kembali MO: ' . $e->getMessage());
+        }
+
+        return $this->redirect(['view', 'id' => $model->id]);
     }
 
     /**

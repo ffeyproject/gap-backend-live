@@ -2,6 +2,7 @@
 
 use backend\components\ajax_modal\AjaxModal;
 use kartik\dialog\Dialog;
+use mdm\admin\components\Helper;
 use yii\helpers\Html;
 use yii\web\View;
 use yii\widgets\DetailView;
@@ -71,6 +72,18 @@ switch ($scGreige->process){
                         'title' => 'Buat WO',
                         'target' => '_blank'
                     ]).' ';
+                break;
+            case $model::STATUS_CLOSED:
+                if (Helper::checkRoute('reopen')) {
+                    echo Html::a('<i class="fa fa-folder-open"></i> Open Kembali', ['reopen', 'id' => $model->id], [
+                        'class' => 'btn btn-warning',
+                        'title' => 'Open kembali MO: '.$model->id,
+                        'data' => [
+                            'confirm' => 'Anda yakin akan membuka kembali MO ini ke status Disetujui?',
+                            'method' => 'post',
+                        ],
+                    ]).' ';
+                }
                 break;
         }
         ?>
