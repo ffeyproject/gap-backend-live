@@ -943,11 +943,20 @@ class TrnGudangJadiController extends Controller
             }
         }
 
+        $resolvedColor = TrnGudangJadiOpnamePcs::resolveColorForGudangJadi(
+            $model->color,
+            $model->source_ref,
+            $model->wo_id,
+            $model->trans_from,
+            $model->id_from,
+            $qrCode
+        );
+
         $data = [];
         $data['qr_code'] = $qrCode;
         $data['no_wo'] = $model->wo ? $model->wo->no : '-';
         $data['k3l_code'] = $k3l_code;
-        $data['color'] = $model->color ?: '-';
+        $data['color'] = $resolvedColor;
         $data['is_design_or_artikel'] = $is_design_or_atikel ?: '-';
         $data['length'] = str_replace(' ', '', $model->qty.' '.($model->unit == 1 ? 'YDS / '.$getMeter.' M' : ($model->unit == 2 ? 'M' : 'KG')));
         $data['no_lot'] = $no_lot ?: '-';

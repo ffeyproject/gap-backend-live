@@ -79,14 +79,14 @@ class TrnPrintStockController extends Controller
                         $color = '-';
                     }
 
-                    // Jika warna strip '-' atau nomer WO depannya sebelum '/' adalah D0000 maka color mengikuti No.Lot
+                    // Jika warna placeholder/kosong atau nomer WO depannya sebelum '/' adalah D0000 maka color mengikuti No.Lot
                     $woPrefix = strtoupper(trim(explode('/', (string)$no_wo)[0]));
                     $isWoD0000 = ($woPrefix === 'D0000');
-                    $isColorDash = ($color === '-');
+                    $isColorPlaceholder = TrnGudangJadiOpnamePcs::isPlaceholderColor($color);
 
-                    if ($isColorDash || $isWoD0000) {
+                    if ($isColorPlaceholder || $isWoD0000) {
                         $noLot = $opRow->getNoLot();
-                        if (!empty($noLot) && trim($noLot) !== '-') {
+                        if (!empty($noLot) && !TrnGudangJadiOpnamePcs::isPlaceholderColor($noLot)) {
                             $color = $noLot;
                         }
                     }
@@ -160,6 +160,10 @@ class TrnPrintStockController extends Controller
                         'trn_mo.design trn_mo_design',
                         'trn_sc_greige.lebar_kain sc_greige_lebar_kain',
                         'trn_gudang_jadi.id',
+                        'trn_gudang_jadi.wo_id',
+                        'trn_gudang_jadi.trans_from',
+                        'trn_gudang_jadi.id_from',
+                        'trn_gudang_jadi.qr_code',
                         'trn_gudang_jadi.note',
                         'trn_gudang_jadi.hasil_pemotongan',
                         'trn_gudang_jadi.unit',
@@ -215,7 +219,6 @@ class TrnPrintStockController extends Controller
                     $no_wo = $row['no_wo'] ?: '-';
                     $unit = (int)$row['unit'];
                     $qty = (float)$row['qty'];
-                    $color = (!empty($row['color']) && trim($row['color']) !== '-') ? $row['color'] : '-';
 
                     $insNoLot = null;
                     if (!empty($row['source_ref'])) {
@@ -233,13 +236,22 @@ class TrnPrintStockController extends Controller
                         }
                     }
 
-                    // Jika warna strip '-' atau nomer WO depannya sebelum '/' adalah D0000 maka color mengikuti No.Lot
+                    // Jika nomer WO depannya sebelum '/' adalah D0000 maka color mengikuti No.Lot
                     $woPrefix = strtoupper(trim(explode('/', (string)$no_wo)[0]));
                     $isWoD0000 = ($woPrefix === 'D0000');
-                    $isColorDash = ($color === '-');
 
-                    if ($isColorDash || $isWoD0000) {
-                        if (!empty($insNoLot) && trim($insNoLot) !== '-') {
+                    if ($isWoD0000 && !empty($insNoLot) && !TrnGudangJadiOpnamePcs::isPlaceholderColor($insNoLot)) {
+                        $color = $insNoLot;
+                    } else {
+                        $color = TrnGudangJadiOpnamePcs::resolveColorForGudangJadi(
+                            $row['color'],
+                            $row['source_ref'],
+                            $row['wo_id'],
+                            $row['trans_from'],
+                            $row['id_from'],
+                            $row['qr_code']
+                        );
+                        if (TrnGudangJadiOpnamePcs::isPlaceholderColor($color) && !empty($insNoLot) && !TrnGudangJadiOpnamePcs::isPlaceholderColor($insNoLot)) {
                             $color = $insNoLot;
                         }
                     }

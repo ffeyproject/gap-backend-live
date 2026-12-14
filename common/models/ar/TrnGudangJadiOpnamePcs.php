@@ -712,6 +712,87 @@ class TrnGudangJadiOpnamePcs extends \yii\db\ActiveRecord
     }
 
     /**
+     * Menyelesaikan warna asli stok Gudang Jadi jika kolom color kosong atau placeholder (seperti '-', '-/1', '-/2').
+     * @param string|null $rawColor
+     * @param string|null $sourceRef
+     * @param int|null $woId
+     * @param string|null $transFrom
+     * @param int|null $idFrom
+     * @param string|null $qrCode
+     * @return string
+     */
+    public static function resolveColorForGudangJadi($rawColor, $sourceRef = null, $woId = null, $transFrom = null, $idFrom = null, $qrCode = null)
+    {
+        if (!self::isPlaceholderColor($rawColor)) {
+            return trim((string)$rawColor);
+        }
+
+        if (!empty($sourceRef)) {
+            $srcColor = self::getColorFromSourceRef($sourceRef);
+            if (!empty($srcColor) && !self::isPlaceholderColor($srcColor)) {
+                return $srcColor;
+            }
+        }
+
+        if (!empty($idFrom)) {
+            if ($transFrom === 'MKL' || $transFrom === 'INS2') {
+                $mklItem = InspectingMklBjItems::findOne($idFrom);
+                if ($mklItem && $mklItem->inspecting && !empty($mklItem->inspecting->colorName) && !self::isPlaceholderColor($mklItem->inspecting->colorName)) {
+                    return $mklItem->inspecting->colorName;
+                }
+            } else {
+                $insItem = InspectingItem::findOne($idFrom);
+                if ($insItem && $insItem->inspecting) {
+                    if (!empty($insItem->inspecting->kombinasi) && !self::isPlaceholderColor($insItem->inspecting->kombinasi)) {
+                        return $insItem->inspecting->kombinasi;
+                    }
+                    if ($insItem->inspecting->woColor && $insItem->inspecting->woColor->moColor && !empty($insItem->inspecting->woColor->moColor->color) && !self::isPlaceholderColor($insItem->inspecting->woColor->moColor->color)) {
+                        return $insItem->inspecting->woColor->moColor->color;
+                    }
+                }
+            }
+        }
+
+        if (!empty($qrCode) && preg_match('/^(INS2|MKL|INS)-(\d+)-(\d+)$/i', trim((string)$qrCode), $m)) {
+            $type = strtoupper($m[1]);
+            $insId = (int)$m[2];
+            $itemId = (int)$m[3];
+            if ($type === 'INS2' || $type === 'MKL') {
+                $mklItem = InspectingMklBjItems::findOne($itemId);
+                $mkl = ($mklItem && $mklItem->inspecting) ? $mklItem->inspecting : InspectingMklBj::findOne($insId);
+                if ($mkl && !empty($mkl->colorName) && !self::isPlaceholderColor($mkl->colorName)) {
+                    return $mkl->colorName;
+                }
+            } else {
+                $insItem = InspectingItem::findOne($itemId);
+                $ins = ($insItem && $insItem->inspecting) ? $insItem->inspecting : TrnInspecting::findOne($insId);
+                if ($ins) {
+                    if (!empty($ins->kombinasi) && !self::isPlaceholderColor($ins->kombinasi)) {
+                        return $ins->kombinasi;
+                    }
+                    if ($ins->woColor && $ins->woColor->moColor && !empty($ins->woColor->moColor->color) && !self::isPlaceholderColor($ins->woColor->moColor->color)) {
+                        return $ins->woColor->moColor->color;
+                    }
+                }
+            }
+        }
+
+        if (!empty($woId)) {
+            $wo = TrnWo::findOne($woId);
+            if ($wo && !empty($wo->trnWoColors)) {
+                foreach ($wo->trnWoColors as $wc) {
+                    if ($wc->moColor && !empty($wc->moColor->color) && !self::isPlaceholderColor($wc->moColor->color)) {
+                        return $wc->moColor->color;
+                    }
+                }
+            }
+        }
+
+        $fallback = trim((string)$rawColor);
+        return $fallback !== '' ? $fallback : '-';
+    }
+
+    /**
      * Ekstrak nama warna dari string No. Lot jika warna diisi di lot (contoh: ET 04 / COKLAT TUA -> COKLAT TUA)
      * @param string|null $lot
      * @return string|null
