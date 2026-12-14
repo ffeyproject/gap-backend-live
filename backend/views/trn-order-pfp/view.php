@@ -39,7 +39,7 @@ echo Dialog::widget(['overrideYiiConfirm' => true]);
     ) ?>
     <?php endif;?>
 
-    <?php if($model->status == $model::STATUS_APPROVED): ?>
+    <?php if(in_array($model->status, [$model::STATUS_APPROVED, $model::STATUS_PROCESSED])): ?>
     <?= Html::a(
         'Tambah Qty Batch',
         ['tambah-qty', 'id' => $model->id],
