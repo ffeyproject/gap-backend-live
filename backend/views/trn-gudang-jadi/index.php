@@ -7,6 +7,7 @@ use common\models\ar\TrnStockGreige;
 use yii\helpers\Html;
 use yii\grid\CheckboxColumn;
 use kartik\grid\GridView;
+use kartik\select2\Select2Asset;
 use yii\helpers\Url;
 use yii\web\JsExpression;
 use yii\web\View;
@@ -25,6 +26,10 @@ $this->params['breadcrumbs'][] = $this->title;
 
 $canSyncRak = Helper::checkRoute('sync-rak-opname');
 $canMoveLocation = Helper::checkRoute('move-location');
+$canSetOutEmptyInspecting = Helper::checkRoute('/trn-gudang-jadi/set-out-empty-inspecting');
+if ($canSetOutEmptyInspecting) {
+    Select2Asset::register($this);
+}
 
 $greigeNameFilter = '';
 if(!empty($searchModel->greige_id)){
@@ -80,6 +85,13 @@ if ($canMoveLocation) {
         'id' => 'btn-move-location',
         'onclick' => 'openModalMoveLocation(event);',
         'title' => 'Pindahkan lokasi untuk item yang dipilih'
+    ]);
+}
+if ($canSetOutEmptyInspecting) {
+    $beforeButtons .= ' ' . Html::button('<i class="glyphicon glyphicon-export"></i> Set Out ID Inspecting Kosong', [
+        'class' => 'btn btn-danger',
+        'onclick' => 'openModalEmptyInspecting(event);',
+        'title' => 'Set stok dengan ID Inspecting kosong menjadi OUT berdasarkan tahun Created At'
     ]);
 }
 $beforeButtons .= ' ' . Html::a('<i class=" glyphicon glyphicon-plus-sign"></i> Add All Items', 'javascript:void(0)', [
@@ -527,7 +539,7 @@ $beforeButtons .= ' ' . Html::a('<i class=" glyphicon glyphicon-plus-sign"></i> 
 </div>
 
 <!-- Modal Input Keterangan Stok Keluar -->
-<div class="modal fade" id="modalStockKeluar" tabindex="-1" role="dialog" aria-labelledby="modalStockKeluarLabel">
+<div class="modal fade" id="modalStockKeluar" tabindex="-1" role="dialog" aria-labelledby="modalStockKeluarLabel" data-backdrop="static" data-keyboard="false">
     <div class="modal-dialog" role="document">
         <div class="modal-content">
             <div class="modal-header bg-danger">
@@ -536,14 +548,68 @@ $beforeButtons .= ' ' . Html::a('<i class=" glyphicon glyphicon-plus-sign"></i> 
             </div>
             <div class="modal-body">
                 <input type="hidden" id="stock-keluar-id" value="" />
+                <?php if ($canSetOutEmptyInspecting): ?>
+                    <div id="empty-inspecting-year-group" class="form-group" style="display: none;">
+                        <div class="alert alert-warning">Item berstatus Stock dengan ID Inspecting kosong akan diubah menjadi OUT sesuai tahun dan batas jumlah yang dipilih.</div>
+                        <label for="empty-inspecting-year">Tahun Created At <span class="text-danger">*</span></label>
+                        <?php
+                        $oldestCreatedAt = TrnGudangJadi::find()->where(['status' => TrnGudangJadi::STATUS_STOCK])->andWhere(['>', 'created_at', 0])->min('created_at');
+                        $firstYear = $oldestCreatedAt ? (int)date('Y', $oldestCreatedAt) : (int)date('Y');
+                        $years = range((int)date('Y'), min((int)date('Y'), $firstYear));
+                        echo Html::dropDownList('empty_inspecting_year', '', array_combine($years, $years), [
+                            'id' => 'empty-inspecting-year',
+                            'class' => 'form-control',
+                            'prompt' => 'Pilih tahun',
+                            'data-placeholder' => 'Pilih tahun',
+                            'onchange' => 'loadEmptyInspectingTotal();',
+                        ]);
+                        ?>
+                        <div class="form-group" style="margin-top: 10px;">
+                            <label for="empty-inspecting-marketing">Nama Marketing (opsional)</label>
+                            <?php
+                            $marketingUsers = \common\models\User::find()
+                                ->select(['id', 'full_name'])
+                                ->where(['id' => \common\models\ar\TrnSc::find()->select('marketing_id')])
+                                ->orderBy(['full_name' => SORT_ASC, 'id' => SORT_ASC])
+                                ->asArray()
+                                ->all();
+                            echo Html::dropDownList('marketing_id', '', \yii\helpers\ArrayHelper::map($marketingUsers, 'id', 'full_name'), [
+                                'id' => 'empty-inspecting-marketing',
+                                'class' => 'form-control',
+                                'prompt' => 'Semua Marketing',
+                                'data-placeholder' => 'Semua Marketing',
+                                'onchange' => 'loadEmptyInspectingTotal();',
+                            ]);
+                            ?>
+                        </div>
+                        <div class="well well-sm" style="margin-top: 10px; margin-bottom: 10px;">
+                            <strong>Total data tersedia</strong>
+                            <span id="empty-inspecting-total" class="pull-right" aria-live="polite">-</span>
+                        </div>
+                        <label for="empty-inspecting-limit">Jumlah data yang diproses <span class="text-danger">*</span></label>
+                        <input type="number" id="empty-inspecting-limit" class="form-control" min="1" max="1000" step="1" disabled>
+                        <p class="help-block">Maksimal 1.000 data per submit.</p>
+                    </div>
+                <?php endif; ?>
                 <div class="form-group">
                     <label for="stock-keluar-note">Keterangan / Alasan Keluar <span class="text-danger">*</span></label>
                     <textarea id="stock-keluar-note" class="form-group form-control" rows="4" placeholder="Masukkan alasan/keterangan stok keluar (misal: Diambil untuk packing, Pindah gudang, dll)..."></textarea>
                 </div>
+                <div id="stock-keluar-progress" style="display: none;" aria-live="polite">
+                    <div class="clearfix">
+                        <strong class="pull-left">Total batch <span id="stock-keluar-total">-</span></strong>
+                        <strong class="pull-right">Diproses <span id="stock-keluar-processed">0</span></strong>
+                    </div>
+                    <div class="progress progress-striped active" style="margin-top: 8px; margin-bottom: 8px;">
+                        <div id="stock-keluar-progress-bar" class="progress-bar progress-bar-info" role="progressbar"
+                             aria-label="Progress Set Out" aria-valuemin="0" aria-valuemax="100" style="width: 100%;">Menghitung data...</div>
+                    </div>
+                    <div id="stock-keluar-progress-message" class="text-muted"></div>
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-default" data-dismiss="modal">Batal</button>
-                <button type="button" class="btn btn-danger" onclick="submitStockKeluar()">Submit & Set Out</button>
+                <button type="button" class="btn btn-danger" id="btn-submit-stock-keluar" onclick="submitStockKeluar()">Submit & Set Out</button>
             </div>
         </div>
     </div>
@@ -913,6 +979,7 @@ $this->registerJsVar('selectedItems', []);
 $this->registerJsVar('wmsLocationsUrl', Url::to(['ajax/wms-locations']));
 $this->registerJsVar('saveLocationUrl', Url::to(['trn-gudang-jadi/save-location']));
 $this->registerJsVar('setStockKeluarUrl', Url::to(['trn-gudang-jadi/set-stock-keluar']));
+$this->registerJsVar('setOutEmptyInspectingUrl', Url::to(['trn-gudang-jadi/set-out-empty-inspecting']));
 if ($canMoveLocation) {
     $this->registerJsVar('moveLocationUrl', Url::to(['trn-gudang-jadi/move-location']));
 }
@@ -1045,7 +1112,117 @@ JS;
 }
 
 $jsStockKeluar = <<<JS
+var emptyInspectingPreviewRequest = null;
+var emptyInspectingAvailable = null;
+
+$('#modalStockKeluar').on('shown.bs.modal', function() {
+    if (!$.fn.select2 || !$('#empty-inspecting-year-group').is(':visible')) return;
+
+    var modal = $(this);
+    modal.find('#empty-inspecting-year, #empty-inspecting-marketing').each(function() {
+        var select = $(this);
+        if (!select.hasClass('select2-hidden-accessible')) {
+            select.select2({
+                dropdownParent: modal,
+                placeholder: select.data('placeholder'),
+                allowClear: true,
+                width: '100%'
+            });
+        }
+    });
+});
+
+function loadEmptyInspectingTotal(preferredLimit) {
+    if (emptyInspectingPreviewRequest) {
+        emptyInspectingPreviewRequest.abort();
+        emptyInspectingPreviewRequest = null;
+    }
+
+    emptyInspectingAvailable = null;
+    var year = $('#empty-inspecting-year').val();
+    var marketingId = $('#empty-inspecting-marketing').val();
+    var limitInput = $('#empty-inspecting-limit');
+    var totalDisplay = $('#empty-inspecting-total');
+    var submitButton = $('#btn-submit-stock-keluar');
+    limitInput.val('').attr('max', 1000).prop('disabled', true);
+    submitButton.prop('disabled', true);
+    totalDisplay.text(year ? 'Menghitung...' : '-');
+    if (!year) return;
+
+    emptyInspectingPreviewRequest = $.ajax({
+        url: setOutEmptyInspectingUrl,
+        type: 'POST',
+        data: {empty_inspecting_year: year, marketing_id: marketingId, preview_empty_inspecting: 1},
+        dataType: 'json',
+        success: function(res) {
+            if ($('#empty-inspecting-year').val() !== year || $('#empty-inspecting-marketing').val() !== marketingId || !$('#empty-inspecting-year-group').is(':visible')) return;
+            if (!res.success) {
+                totalDisplay.text(res.message || 'Gagal menghitung data');
+                return;
+            }
+            emptyInspectingAvailable = res.total;
+            totalDisplay.text(res.total);
+            if (res.total > 0) {
+                var maxLimit = Math.min(res.total, 1000);
+                limitInput.attr('max', maxLimit).val(Math.min(preferredLimit || 100, maxLimit)).prop('disabled', false);
+                submitButton.prop('disabled', false);
+            }
+        },
+        error: function(xhr, status) {
+            if (status !== 'abort' && $('#empty-inspecting-year').val() === year && $('#empty-inspecting-marketing').val() === marketingId && $('#empty-inspecting-year-group').is(':visible')) {
+                totalDisplay.text('Gagal menghitung data. Pilih ulang tahun.');
+            }
+        }
+    });
+}
+
+function renderStockKeluarProgress(progress) {
+    var total = progress.total;
+    var processed = progress.processed;
+    var bar = $('#stock-keluar-progress-bar');
+    $('#stock-keluar-total').text(total === null ? '-' : total);
+    $('#stock-keluar-processed').text(processed);
+
+    var percent = total === null ? null : (total > 0 ? Math.floor(processed / total * 100) : 0);
+    bar.css('width', percent === null ? '100%' : percent + '%')
+        .text(percent === null ? 'Menghitung data...' : percent + '%');
+    if (percent === null) {
+        bar.removeAttr('aria-valuenow');
+    } else {
+        bar.attr('aria-valuenow', percent);
+    }
+
+    if (progress.state === 'running') {
+        $('#stock-keluar-progress-message').text(total !== null && processed === total
+            ? 'Menyimpan perubahan...' : 'Sedang memproses data...');
+    }
+}
+
+function resetStockKeluarProgress() {
+    $('#stock-keluar-progress').hide();
+    $('#stock-keluar-progress-bar').removeClass('progress-bar-success progress-bar-danger').addClass('progress-bar-info')
+        .parent().addClass('active progress-striped');
+    $('#stock-keluar-progress-message').removeClass('text-danger text-success').addClass('text-muted');
+    $('#modalStockKeluar [data-dismiss="modal"]').prop('disabled', false);
+    $('#modalStockKeluar .modal-footer [data-dismiss="modal"]').text('Batal');
+    $('#btn-submit-stock-keluar').prop('disabled', false);
+    $('#stock-keluar-note, #empty-inspecting-year, #empty-inspecting-marketing').prop('disabled', false);
+}
+
+function openModalEmptyInspecting(e) {
+    resetStockKeluarProgress();
+    if(e) e.preventDefault();
+    $('#stock-keluar-id').val('');
+    $('#stock-keluar-note').val('');
+    $('#empty-inspecting-year, #empty-inspecting-marketing').val('').trigger('change.select2');
+    $('#empty-inspecting-year-group').show();
+    loadEmptyInspectingTotal();
+    $('#modalStockKeluar').modal('show');
+}
+
 function openModalStockKeluar(e, id) {
+    resetStockKeluarProgress();
+    $('#empty-inspecting-year-group').hide();
     if(e) e.preventDefault();
     $('#stock-keluar-id').val(id);
     $('#stock-keluar-note').val('');
@@ -1065,6 +1242,8 @@ function openModalStockKeluarBatch(e) {
         return;
     }
 
+    resetStockKeluarProgress();
+    $('#empty-inspecting-year-group').hide();
     $('#stock-keluar-id').val(ids.join(','));
     $('#stock-keluar-note').val('');
     $('#modalStockKeluar').modal('show');
@@ -1074,7 +1253,20 @@ function submitStockKeluar() {
     var rawIds = $('#stock-keluar-id').val();
     var note = $('#stock-keluar-note').val().trim();
 
-    if(!rawIds) {
+    var byYear = $('#empty-inspecting-year-group').is(':visible');
+    var year = $('#empty-inspecting-year').val();
+    var marketingId = $('#empty-inspecting-marketing').val();
+    if (byYear && !year) {
+        alert('Pilih tahun Created At terlebih dahulu!');
+        return;
+    }
+    var limit = Number($('#empty-inspecting-limit').val());
+    var maxLimit = Math.min(emptyInspectingAvailable || 0, 1000);
+    if (byYear && (!Number.isSafeInteger(limit) || limit < 1 || limit > maxLimit)) {
+        alert(maxLimit > 0 ? 'Masukkan jumlah data antara 1 dan ' + maxLimit + '!' : 'Tidak ada data tersedia untuk diproses.');
+        return;
+    }
+    if (!byYear && !rawIds) {
         alert('ID Stok tidak valid!');
         return;
     }
@@ -1084,31 +1276,86 @@ function submitStockKeluar() {
         return;
     }
 
-    var idsArray = rawIds.split(',');
+    var marketingLabel = marketingId ? ' untuk marketing ' + $('#empty-inspecting-marketing option:selected').text() : ' untuk semua marketing';
+    if (byYear && !confirm('Ubah maksimal ' + limit + ' stok dengan ID Inspecting kosong pada tahun ' + year + marketingLabel + ' menjadi OUT?')) {
+        return;
+    }
+
+    resetStockKeluarProgress();
+    var payload = byYear ? {empty_inspecting_year: year, marketing_id: marketingId, process_limit: limit, note: note} : {ids: rawIds.split(','), note: note};
+    var submitUrl = byYear ? setOutEmptyInspectingUrl : setStockKeluarUrl;
+    var tokenBytes = window.crypto.getRandomValues(new Uint8Array(16));
+    payload.progress_token = Array.from(tokenBytes, function(byte) {
+        return ('0' + byte.toString(16)).slice(-2);
+    }).join('');
+
+    var submitButton = $('#btn-submit-stock-keluar');
+    var finished = false;
+    var pollTimer;
+    var modal = $('#modalStockKeluar');
+    submitButton.prop('disabled', true);
+    modal.find('[data-dismiss="modal"]').prop('disabled', true);
+    $('#stock-keluar-note, #empty-inspecting-year, #empty-inspecting-marketing, #empty-inspecting-limit').prop('disabled', true);
+    $('#stock-keluar-progress').show();
+    renderStockKeluarProgress({total: byYear ? limit : payload.ids.length, processed: 0, state: 'running'});
+
+    function pollProgress() {
+        if (finished) return;
+        $.ajax({
+            url: submitUrl,
+            type: 'POST',
+            data: {progress_token: payload.progress_token, check_progress: 1},
+            dataType: 'json',
+            success: function(res) {
+                if (!finished && res.progress) {
+                    renderStockKeluarProgress(res.progress);
+                }
+            },
+            complete: function() {
+                if (!finished) pollTimer = setTimeout(pollProgress, 700);
+            }
+        });
+    }
+
+    function finishProgress(success, message, progress) {
+        finished = true;
+        clearTimeout(pollTimer);
+        if (progress) renderStockKeluarProgress(progress);
+
+        var bar = $('#stock-keluar-progress-bar');
+        bar.parent().removeClass('active progress-striped');
+        bar.removeClass('progress-bar-info').addClass(success ? 'progress-bar-success' : 'progress-bar-danger');
+        $('#stock-keluar-progress-message').removeClass('text-muted')
+            .addClass(success ? 'text-success' : 'text-danger').text(message);
+        modal.find('[data-dismiss="modal"]').prop('disabled', false);
+        modal.find('.modal-footer [data-dismiss="modal"]').text('Tutup');
+        if (byYear) {
+            $('#stock-keluar-note, #empty-inspecting-year, #empty-inspecting-marketing').prop('disabled', false);
+            loadEmptyInspectingTotal(limit);
+        } else if (!success) {
+            submitButton.prop('disabled', false);
+            $('#stock-keluar-note').prop('disabled', false);
+        }
+    }
 
     $.ajax({
-        url: setStockKeluarUrl,
+        url: submitUrl,
         type: 'POST',
-        data: {
-            ids: idsArray,
-            note: note
-        },
+        data: payload,
         dataType: 'json',
         success: function(res) {
-            if(res.success) {
-                $('#modalStockKeluar').modal('hide');
-                alert(res.message);
+            finishProgress(res.success, res.message, res.progress);
+            if (res.success) {
                 itemTable.clear().draw();
                 if(typeof updateRowNumbers === 'function') updateRowNumbers();
                 $.pjax.reload({container: '#GdJadiGrid-pjax'});
-            } else {
-                alert(res.message);
             }
         },
-        error: function(err) {
-            alert('Terjadi kesalahan sistem, silakan coba lagi.');
+        error: function() {
+            finishProgress(false, 'Koneksi terputus atau terjadi kesalahan sistem. Periksa status stok sebelum mengulangi proses.');
         }
     });
+    if (!finished) pollTimer = setTimeout(pollProgress, 500);
 }
 JS;
 $this->registerJs($jsStockKeluar, View::POS_END);

@@ -3,7 +3,7 @@
 namespace backend\controllers;
 
 use common\models\ar\{ MstGreigeGroup, MutasiExFinishAlt, MutasiExFinishAltItem };
-use common\models\ar\{ TrnGudangJadi, TrnGudangJadiSearch, TrnWo, TrnScGreige, TrnStockGreige };
+use common\models\ar\{ TrnGudangJadi, TrnGudangJadiSearch, TrnWo, TrnMo, TrnScGreige, TrnSc, TrnStockGreige };
 use common\models\ar\{ TrnInspecting, InspectingMklBj, TrnBeliKainJadi, TrnTerimaMakloonProcess, TrnTerimaMakloonFinish, TrnReturBuyer }; //header_source
 use common\models\ar\{ WmsMoveLocationMstr, WmsMoveLocationDtl, TrnGudangJadiOpnamePcs, MstSubLocation };
 use common\models\User;
@@ -36,6 +36,7 @@ class TrnGudangJadiController extends Controller
                 'actions' => [
                     'delete' => ['POST'],
                     'set-stock-keluar' => ['POST'],
+                    'set-out-empty-inspecting' => ['POST'],
                     'save-location' => ['POST'],
                     'move-location' => ['POST'],
                     'sync-rak-opname' => ['POST'],
@@ -345,24 +346,120 @@ class TrnGudangJadiController extends Controller
         ]);
     }
 
+    private function emptyInspectingStockQuery($year, $marketingId = null)
+    {
+        $start = strtotime($year . '-01-01');
+        $end = strtotime(((int)$year + 1) . '-01-01');
+        $opnameQr = (new Query())
+            ->from(['op' => TrnGudangJadiOpnamePcs::tableName()])
+            ->where('op.id_trn_gudang_jadi = gj.id')
+            ->andWhere(['is not', 'op.qr_code', null])
+            ->andWhere(['<>', 'op.qr_code', '']);
+
+        $query = (new Query())
+            ->from(['gj' => TrnGudangJadi::tableName()])
+            ->where(['gj.status' => TrnGudangJadi::STATUS_STOCK])
+            ->andWhere(['gj.id_from' => [null, 0]])
+            ->andWhere("COALESCE(TRIM(gj.qr_code), '') = ''")
+            ->andWhere(['>=', 'gj.created_at', $start])
+            ->andWhere(['<', 'gj.created_at', $end])
+            ->andWhere(['not exists', $opnameQr]);
+
+        if ($marketingId !== null) {
+            $marketingWo = (new Query())
+                ->select('wo.id')
+                ->from(['wo' => TrnWo::tableName()])
+                ->innerJoin(['mo' => TrnMo::tableName()], 'mo.id = wo.mo_id')
+                ->innerJoin(['sg' => TrnScGreige::tableName()], 'sg.id = mo.sc_greige_id')
+                ->innerJoin(['sc' => TrnSc::tableName()], 'sc.id = sg.sc_id')
+                ->where(['sc.marketing_id' => $marketingId]);
+            $query->andWhere(['gj.wo_id' => $marketingWo]);
+        }
+
+        return $query;
+    }
+
     /**
      * Set status stok menjadi OUT dengan note keterangan baru (bisa single id atau batch array ids).
      * @return mixed
      */
     public function actionSetStockKeluar()
     {
+        return $this->processStockKeluar(false);
+    }
+
+    public function actionSetOutEmptyInspecting()
+    {
+        return $this->processStockKeluar(true);
+    }
+
+    private function processStockKeluar($byYear)
+    {
         if (Yii::$app->request->isAjax) {
             Yii::$app->response->format = Response::FORMAT_JSON;
 
-            $ids = Yii::$app->request->post('ids');
-            $id = Yii::$app->request->post('id');
-            $note = trim(Yii::$app->request->post('note'));
+            $request = Yii::$app->request;
+            $progressToken = $request->post('progress_token');
+            $progressKey = null;
+            if ($progressToken !== null) {
+                if (!is_string($progressToken) || !preg_match('/^[a-f0-9]{32}$/D', $progressToken)) {
+                    return ['success' => false, 'message' => 'Token progress tidak valid.'];
+                }
+                $progressKey = ['stock-keluar-progress', Yii::$app->user->id, $byYear, $progressToken];
+            }
 
+            if ($request->post('check_progress')) {
+                $progress = $progressKey !== null ? Yii::$app->cache->get($progressKey) : false;
+                return ['progress' => $progress ?: null];
+            }
+
+            $ids = $request->post('ids');
+            $id = $request->post('id');
+            $year = $request->post('empty_inspecting_year');
+
+            if (!$byYear && ($year !== null || $request->post('preview_empty_inspecting'))) {
+                throw new \yii\web\ForbiddenHttpException('Gunakan akses Set Out ID Inspecting Kosong.');
+            }
+            if ($byYear && $year === null) {
+                return ['success' => false, 'message' => 'Pilih tahun Created At terlebih dahulu.'];
+            }
+
+            if ($year !== null && (!is_scalar($year) || !preg_match('/^\d{4}$/D', (string)$year)
+                || (int)$year < 1970 || (int)$year > (int)date('Y'))) {
+                return ['success' => false, 'message' => 'Tahun Created At tidak valid.'];
+            }
+
+            $marketingId = null;
+            if ($byYear) {
+                $marketing = $request->post('marketing_id');
+                if ($marketing !== null && $marketing !== '') {
+                    $marketingId = filter_var($marketing, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+                    if ($marketingId === false) {
+                        return ['success' => false, 'message' => 'Marketing tidak valid.'];
+                    }
+                }
+            }
+
+            if ($request->post('preview_empty_inspecting')) {
+                return ['success' => true, 'total' => (int)$this->emptyInspectingStockQuery($year, $marketingId)->count()];
+            }
+
+            $limit = null;
+            if ($year !== null) {
+                $limit = filter_var($request->post('process_limit'), FILTER_VALIDATE_INT, [
+                    'options' => ['min_range' => 1, 'max_range' => 1000],
+                ]);
+                if ($limit === false) {
+                    return ['success' => false, 'message' => 'Jumlah data yang diproses harus antara 1 dan 1000.'];
+                }
+            }
+
+            $note = trim((string)$request->post('note'));
             if (empty($ids) && !empty($id)) {
                 $ids = [$id];
             }
 
-            if (empty($ids) || !is_array($ids)) {
+            if ($year === null && (empty($ids) || !is_array($ids))) {
                 return ['success' => false, 'message' => 'Tidak ada item stok yang dipilih.'];
             }
 
@@ -371,8 +468,34 @@ class TrnGudangJadiController extends Controller
             }
 
             $successCount = 0;
+            $progress = ['total' => null, 'processed' => 0, 'updated' => 0, 'state' => 'running'];
+            $publishProgress = function () use ($progressKey, &$progress) {
+                if ($progressKey !== null) {
+                    Yii::$app->cache->set($progressKey, $progress, 3600);
+                }
+            };
+
+            if ($progressKey !== null) {
+                // Lepaskan lock session agar request polling dapat berjalan bersamaan.
+                Yii::$app->session->close();
+                $publishProgress();
+            }
+
             $transaction = Yii::$app->db->beginTransaction();
             try {
+                if ($year !== null) {
+                    $query = $this->emptyInspectingStockQuery($year, $marketingId)
+                        ->select('gj.id')
+                        ->orderBy('gj.id')
+                        ->limit($limit);
+                    $command = $query->createCommand();
+                    $ids = Yii::$app->db->createCommand($command->getSql() . ' FOR UPDATE', $command->params)->queryColumn();
+                }
+
+                $progress['total'] = count($ids);
+                $publishProgress();
+                $lastPublishedAt = microtime(true);
+
                 foreach ($ids as $stockId) {
                     $model = TrnGudangJadi::findOne($stockId);
                     if ($model !== null && ($model->status === TrnGudangJadi::STATUS_STOCK || $model->status === TrnGudangJadi::STATUS_SIAP_KIRIM)) {
@@ -392,20 +515,37 @@ class TrnGudangJadiController extends Controller
 
                         if ($model->save(false, ['status', 'note', 'updated_at', 'updated_by'])) {
                             $successCount++;
+                        } elseif ($year !== null) {
+                            throw new \RuntimeException('Gagal mengubah status stok ID ' . $stockId);
                         }
+                    }
+
+                    $progress['processed']++;
+                    if ($progressKey !== null && microtime(true) - $lastPublishedAt >= 0.5) {
+                        $publishProgress();
+                        $lastPublishedAt = microtime(true);
                     }
                 }
 
                 if ($successCount > 0) {
                     $transaction->commit();
-                    return ['success' => true, 'message' => $successCount . ' item stok berhasil diubah menjadi Stok Keluar (OUT).'];
+                    $progress['updated'] = $successCount;
+                    $progress['state'] = 'done';
+                    $publishProgress();
+                    return ['success' => true, 'message' => $successCount . ' item stok berhasil diubah menjadi Stok Keluar (OUT).', 'progress' => $progress];
                 } else {
                     $transaction->rollBack();
-                    return ['success' => false, 'message' => 'Tidak ada item stok aktif yang diproses.'];
+                    $progress['state'] = 'failed';
+                    $publishProgress();
+                    return ['success' => false, 'message' => $year !== null
+                        ? 'Tidak ada stok dengan ID Inspecting kosong pada tahun tersebut.'
+                        : 'Tidak ada item stok aktif yang diproses.', 'progress' => $progress];
                 }
             } catch (\Throwable $e) {
                 $transaction->rollBack();
-                return ['success' => false, 'message' => 'Terjadi kesalahan: ' . $e->getMessage()];
+                $progress['state'] = 'failed';
+                $publishProgress();
+                return ['success' => false, 'message' => 'Terjadi kesalahan: ' . $e->getMessage(), 'progress' => $progress];
             }
         }
 
