@@ -78,6 +78,26 @@ class SiteController extends Controller
         $marketingId = Yii::$app->user->id;
         $currentYear = date('Y');
 
+        $pendingWo = [];
+        $roles = Yii::$app->authManager->getRolesByUser($marketingId);
+        $roleNames = Yii::$app->params['rbac_roles'];
+        if (isset($roles[$roleNames['marketing']]) && !isset($roles[$roleNames['kabag_pmc']])
+            && \mdm\admin\components\Helper::checkRoute('/approval-wo/view')
+            && \mdm\admin\components\Helper::checkRoute('/approval-wo/approve')) {
+            $pendingWo = (new Query())
+                ->select(['wo.id', 'wo.no', 'wo.date', 'sc_no' => 'sc.no', 'buyer' => 'customer.name'])
+                ->from(['wo' => TrnWo::tableName()])
+                ->innerJoin(['sc' => TrnSc::tableName()], 'sc.id = wo.sc_id')
+                ->leftJoin(['customer' => 'mst_customer'], 'customer.id = sc.cust_id')
+                ->where([
+                    'sc.marketing_id' => $marketingId,
+                    'wo.status' => [TrnWo::STATUS_POSTED, TrnWo::STATUS_APV_MENNGETAHUI],
+                    'wo.apv_marketing_at' => null,
+                ])
+                ->orderBy(['wo.date' => SORT_ASC, 'wo.id' => SORT_ASC])
+                ->all();
+        }
+
         // Query untuk mendapatkan data buyer dengan qty batch terbanyak (Tahun Ini)
         $topBuyers = (new Query())
             ->select([
@@ -111,6 +131,7 @@ class SiteController extends Controller
             'topBuyers' => $topBuyers,
             'summary' => $summary,
             'currentYear' => $currentYear,
+            'pendingWo' => $pendingWo,
             'isMarketing' => true
         ]);
     }

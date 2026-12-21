@@ -13,6 +13,47 @@ $this->title = 'Dashboard';
 
 if ($isMarketing):
     $this->title = 'Dashboard Marketing';
+    if (!empty($pendingWo)):
+        $this->registerJs("$('#pending-wo-modal').modal('show');");
+?>
+<button type="button" class="btn btn-warning" data-toggle="modal" data-target="#pending-wo-modal">
+    WO menunggu persetujuan Anda (<?= count($pendingWo) ?>)
+</button>
+<div class="modal fade" id="pending-wo-modal" tabindex="-1" role="dialog" aria-labelledby="pending-wo-title">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Tutup">&times;</button>
+                <h4 class="modal-title" id="pending-wo-title"><?= count($pendingWo) ?> WO menunggu persetujuan Anda</h4>
+            </div>
+            <div class="modal-body">
+                <div class="table-responsive" style="max-height: 60vh; overflow-y: auto;">
+                    <table class="table table-striped table-hover">
+                        <thead>
+                            <tr><th>Tanggal WO</th><th>No. WO</th><th>No. SC</th><th>Buyer</th><th>Aksi</th></tr>
+                        </thead>
+                        <tbody>
+                        <?php foreach ($pendingWo as $wo): ?>
+                            <tr>
+                                <td><?= Yii::$app->formatter->asDate($wo['date'], 'php:d/m/Y') ?></td>
+                                <td><?= Html::encode($wo['no']) ?></td>
+                                <td><?= Html::encode($wo['sc_no']) ?></td>
+                                <td><?= Html::encode($wo['buyer'] ?? '-') ?></td>
+                                <td><?= Html::a('Tinjau WO', ['/approval-wo/view', 'id' => $wo['id']], ['class' => 'btn btn-primary btn-sm']) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">Tutup</button>
+            </div>
+        </div>
+    </div>
+</div>
+<?php
+    endif;
     echo AjaxModal::widget([
         'id' => 'modalMonthly',
         'size' => 'modal-lg',
