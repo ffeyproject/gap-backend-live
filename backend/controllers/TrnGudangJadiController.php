@@ -441,6 +441,8 @@ class TrnGudangJadiController extends Controller
             }
 
             if ($request->post('preview_empty_inspecting')) {
+                // Izinkan tab lain memakai sesi yang sama selama penghitungan stok.
+                Yii::$app->session->close();
                 return ['success' => true, 'total' => (int)$this->emptyInspectingStockQuery($year, $marketingId)->count()];
             }
 

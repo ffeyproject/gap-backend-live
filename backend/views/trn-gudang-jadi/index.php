@@ -553,7 +553,11 @@ $beforeButtons .= ' ' . Html::a('<i class=" glyphicon glyphicon-plus-sign"></i> 
                         <div class="alert alert-warning">Item berstatus Stock dengan ID Inspecting kosong akan diubah menjadi OUT sesuai tahun dan batas jumlah yang dipilih.</div>
                         <label for="empty-inspecting-year">Tahun Created At <span class="text-danger">*</span></label>
                         <?php
-                        $oldestCreatedAt = TrnGudangJadi::find()->where(['status' => TrnGudangJadi::STATUS_STOCK])->andWhere(['>', 'created_at', 0])->min('created_at');
+                        $oldestCreatedAt = TrnGudangJadi::find()
+                            ->where(['status' => TrnGudangJadi::STATUS_STOCK])
+                            ->andWhere(['>', 'created_at', 0])
+                            ->cache(300)
+                            ->min('created_at');
                         $firstYear = $oldestCreatedAt ? (int)date('Y', $oldestCreatedAt) : (int)date('Y');
                         $years = range((int)date('Y'), min((int)date('Y'), $firstYear));
                         echo Html::dropDownList('empty_inspecting_year', '', array_combine($years, $years), [
@@ -571,6 +575,7 @@ $beforeButtons .= ' ' . Html::a('<i class=" glyphicon glyphicon-plus-sign"></i> 
                                 ->select(['id', 'full_name'])
                                 ->where(['id' => \common\models\ar\TrnSc::find()->select('marketing_id')])
                                 ->orderBy(['full_name' => SORT_ASC, 'id' => SORT_ASC])
+                                ->cache(300)
                                 ->asArray()
                                 ->all();
                             echo Html::dropDownList('marketing_id', '', \yii\helpers\ArrayHelper::map($marketingUsers, 'id', 'full_name'), [
@@ -1113,6 +1118,7 @@ JS;
 
 $jsStockKeluar = <<<JS
 var emptyInspectingPreviewRequest = null;
+var emptyInspectingPreviewTimer;
 var emptyInspectingAvailable = null;
 
 $('#modalStockKeluar').on('shown.bs.modal', function() {
@@ -1132,12 +1138,19 @@ $('#modalStockKeluar').on('shown.bs.modal', function() {
     });
 });
 
-function loadEmptyInspectingTotal(preferredLimit) {
+function cancelEmptyInspectingPreview() {
+    clearTimeout(emptyInspectingPreviewTimer);
     if (emptyInspectingPreviewRequest) {
         emptyInspectingPreviewRequest.abort();
         emptyInspectingPreviewRequest = null;
     }
 
+}
+
+$('#modalStockKeluar').on('hide.bs.modal', cancelEmptyInspectingPreview);
+
+function loadEmptyInspectingTotal(preferredLimit) {
+    cancelEmptyInspectingPreview();
     emptyInspectingAvailable = null;
     var year = $('#empty-inspecting-year').val();
     var marketingId = $('#empty-inspecting-marketing').val();
@@ -1149,6 +1162,15 @@ function loadEmptyInspectingTotal(preferredLimit) {
     totalDisplay.text(year ? 'Menghitung...' : '-');
     if (!year) return;
 
+    emptyInspectingPreviewTimer = setTimeout(function() {
+        requestEmptyInspectingTotal(year, marketingId, preferredLimit);
+    }, 600);
+}
+
+function requestEmptyInspectingTotal(year, marketingId, preferredLimit) {
+    var limitInput = $('#empty-inspecting-limit');
+    var totalDisplay = $('#empty-inspecting-total');
+    var submitButton = $('#btn-submit-stock-keluar');
     emptyInspectingPreviewRequest = $.ajax({
         url: setOutEmptyInspectingUrl,
         type: 'POST',
