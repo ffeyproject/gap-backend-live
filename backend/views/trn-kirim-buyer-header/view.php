@@ -393,7 +393,14 @@ $formatter = Yii::$app->formatter;
             }
         }
         
-        echo $this->render('child/_sj_packing_list', ['model' => $model, 'dataProviderKirimBuyer'=>$dataProviderKirimBuyer, 'formatter'=>$formatter]);
+        echo '<div id="packingListWrapper">';
+        echo $this->render('child/_sj_packing_list', [
+            'model' => $model,
+            'dataProviderKirimBuyer' => $dataProviderKirimBuyer,
+            'formatter' => $formatter,
+            'realGrade' => isset($realGrade) ? (bool)$realGrade : false,
+        ]);
+        echo '</div>';
     }
     ?>
 </div>

@@ -23,6 +23,7 @@ class TrnGudangJadiSearch extends TrnGudangJadi
     public $no_lot;
     public $lot_no;
     public $id_asal;
+    public $qr_status;
 
     /**
      * {@inheritdoc}
@@ -32,7 +33,7 @@ class TrnGudangJadiSearch extends TrnGudangJadi
         return [
             [['id', 'jenis_gudang', 'wo_id', 'source', 'unit', 'no_urut', 'status', 'created_at', 'created_by', 'updated_at', 'updated_by', 'greige_id'], 'integer'],
             ['qty', 'number'],
-            [['source_ref', 'no', 'date', 'note', 'dipotong', 'hasil_pemotongan', 'woNo', 'dateRange', 'scNo', 'marketingName', 'customerName', 'color', 'grade','locs_code','no_lot', 'lot_no', 'id_asal'], 'safe'],
+            [['source_ref', 'no', 'date', 'note', 'dipotong', 'hasil_pemotongan', 'woNo', 'dateRange', 'scNo', 'marketingName', 'customerName', 'color', 'grade','locs_code','no_lot', 'lot_no', 'id_asal', 'qr_status'], 'safe'],
         ];
     }
 
@@ -178,6 +179,20 @@ class TrnGudangJadiSearch extends TrnGudangJadi
                 ['ilike', new Expression('CAST(trn_gudang_jadi.id_from AS TEXT)'), $term],
                 ['ilike', 'trn_gudang_jadi_opname_pcs.qr_code', $term],
             ]);
+        }
+
+        if ($this->qr_status === '1' || $this->qr_status === '0') {
+            $operator = $this->qr_status === '1' ? 'IS NOT NULL' : 'IS NULL';
+            $query->andWhere(new Expression(
+                "COALESCE(
+                    NULLIF(TRIM(trn_gudang_jadi.qr_code), ''),
+                    CASE
+                        WHEN trn_gudang_jadi.trans_from IN ('MKL', 'INS2') THEN NULLIF(TRIM(inspecting_mkl_bj_items.qr_code), '')
+                        WHEN trn_gudang_jadi.trans_from = 'INS' OR trn_gudang_jadi.trans_from IS NULL THEN NULLIF(TRIM(inspecting_item.qr_code), '')
+                        ELSE NULL
+                    END
+                ) {$operator}"
+            ));
         }
 
         if ($this->no_lot) {

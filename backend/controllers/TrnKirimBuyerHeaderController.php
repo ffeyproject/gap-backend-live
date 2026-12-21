@@ -330,9 +330,29 @@ class TrnKirimBuyerHeaderController extends Controller
      * @return mixed
      * @throws NotFoundHttpException if the model cannot be found
      */
-    public function actionView($id)
+    public function actionView($id, $real_grade = 0)
     {
         $model = $this->findModel($id);
+        $realGrade = (int)$real_grade === 1;
+
+        if (Yii::$app->request->isAjax && (int)Yii::$app->request->get('ajax_pl', 0) === 1) {
+            $dataProviderKirimBuyer = new ActiveDataProvider([
+                'query' => $model->getTrnKirimBuyers(),
+                'pagination' => false,
+                'sort' => [
+                    'defaultOrder' => [
+                        'id' => SORT_ASC,
+                    ]
+                ],
+            ]);
+
+            return $this->renderPartial('child/_sj_packing_list', [
+                'model' => $model,
+                'dataProviderKirimBuyer' => $dataProviderKirimBuyer,
+                'formatter' => Yii::$app->formatter,
+                'realGrade' => $realGrade,
+            ]);
+        }
 
         $customerIds = [$model->customer_id];
         if ($model->customer !== null) {
@@ -378,7 +398,8 @@ class TrnKirimBuyerHeaderController extends Controller
         return $this->render('view', [
             'model' => $model,
             'providerStock'=>$providerStock,
-            'dataProviderKirimBuyer'=>$dataProviderKirimBuyer
+            'dataProviderKirimBuyer'=>$dataProviderKirimBuyer,
+            'realGrade' => $realGrade,
         ]);
     }
 

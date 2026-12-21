@@ -3,16 +3,22 @@
 /* @var $model common\models\ar\TrnKirimBuyerHeader */
 /* @var $dataProviderKirimBuyer \yii\data\ActiveDataProvider*/
 /* @var $formatter \yii\i18n\Formatter */
+/* @var $realGrade bool */
 
 use common\models\ar\{ TrnKirimBuyer, MstGreigeGroup, TrnStockGreige , TrnScGreige };
 use yii\helpers\Html;
 
+$realGrade = isset($realGrade) ? (bool)$realGrade : false;
 ?>
 
 <div class="box">
     <div class="box-header with-border">
         <h3 class="box-title">PACKING LIST</h3>
-        <div class="box-tools pull-right">
+        <div class="box-tools pull-right" style="display: flex; align-items: center; gap: 10px;">
+            <label style="font-weight: normal; margin: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="Tampilkan grading sesuai data stok real (mis. A+, A*)">
+                <input type="checkbox" id="toggleRealGrade" <?= $realGrade ? 'checked' : '' ?> onchange="toggleRealGradePL(this)">
+                <span>Grading Real</span>
+            </label>
             <?=Html::button('<i class="fa fa-print" aria-hidden="true"></i>', ['class'=>'btn btn-default btn-xs', 'onclick'=>'printDivPL("packingList")'])?>
         </div>
     </div>
@@ -132,8 +138,10 @@ use yii\helpers\Html;
                         $noLot = ($pssk->stock && method_exists($pssk->stock, 'getLotNo')) ? $pssk->stock->getLotNo() : '-';
                         $note = $kirimBuyerModel->note ?: '-';
 
-                        if($grade === TrnStockGreige::GRADE_A_ASTERISK || $grade === TrnStockGreige::GRADE_A_PLUS){
-                            $grade = TrnStockGreige::GRADE_A;
+                        if (!$realGrade) {
+                            if($grade === TrnStockGreige::GRADE_A_ASTERISK || $grade === TrnStockGreige::GRADE_A_PLUS){
+                                $grade = TrnStockGreige::GRADE_A;
+                            }
                         }
 
                         if (!isset($groupedByNoBal[$no_bal])) {
@@ -224,8 +232,10 @@ use yii\helpers\Html;
                                 foreach ($qtys as $q) {
                                     $gradeID = $q['grade_id'];
                                     $gradena = $q['grade'];
-                                    if ($gradeID == TrnStockGreige::GRADE_A_ASTERISK || $gradeID == TrnStockGreige::GRADE_A_PLUS) {
-                                        $gradena = TrnStockGreige::gradeOptions()[TrnStockGreige::GRADE_A];
+                                    if (!$realGrade) {
+                                        if ($gradeID == TrnStockGreige::GRADE_A_ASTERISK || $gradeID == TrnStockGreige::GRADE_A_PLUS) {
+                                            $gradena = TrnStockGreige::gradeOptions()[TrnStockGreige::GRADE_A];
+                                        }
                                     }
                                     if ($gradena == TrnStockGreige::gradeOptions()[TrnStockGreige::GRADE_E]) {
                                         continue;

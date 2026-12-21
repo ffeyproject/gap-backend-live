@@ -571,3 +571,48 @@ $(document).on('input change', '#SizePieceText', function() {
     var val = $(this).val();
     $('#packingList .piece-cell').css('font-size', val + 'px');
 });
+
+function toggleRealGradePL(checkbox) {
+    var isReal = checkbox.checked ? 1 : 0;
+    var url = new URL(window.location.href);
+    if (isReal) {
+        url.searchParams.set('real_grade', '1');
+    } else {
+        url.searchParams.delete('real_grade');
+    }
+
+    var ajaxUrl = new URL(url.toString());
+    ajaxUrl.searchParams.set('ajax_pl', '1');
+
+    $.ajax({
+        method: 'GET',
+        url: ajaxUrl.toString(),
+        beforeSend: function () {
+            $.blockUI({
+                message: '<h1>Processing</h1>',
+                css: { border: '3px solid #a00' }
+            });
+        },
+        success: function (html) {
+            $('#packingListWrapper').html(html);
+            window.history.replaceState({}, '', url.toString());
+            var sizeText = $('#SizeText').val();
+            if (sizeText) {
+                $('#packingList th, #packingList td').not('.piece-cell').css('font-size', sizeText + 'px');
+            }
+            var sizePiece = $('#SizePieceText').val();
+            if (sizePiece) {
+                $('#packingList .piece-cell').css('font-size', sizePiece + 'px');
+            }
+            $.unblockUI();
+        },
+        error: function () {
+            $.unblockUI();
+            checkbox.checked = !checkbox.checked;
+            $.alert({
+                title: 'Error',
+                content: 'Gagal memuat ulang Packing List.'
+            });
+        }
+    });
+}

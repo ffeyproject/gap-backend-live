@@ -153,18 +153,30 @@ $beforeButtons .= ' ' . Html::a('<i class=" glyphicon glyphicon-plus-sign"></i> 
                 'label' => 'QR',
                 'headerOptions' => ['style' => 'width:50px;'],
                 'format' => 'raw',
+                'filter' => false,
                 'value' => function ($data) {
-                    $printed = $data->qr_print_at ? 'btn btn-success center-block' : 'btn btn-default center-block';
+                    /* @var $data TrnGudangJadi */
+                    $gjQr = trim((string)$data->qr_code);
+                    $insQr = '';
+                    if ($data->trans_from === 'MKL' || $data->trans_from === 'INS2') {
+                        $insQr = ($data->inspectingMklbj && !empty($data->inspectingMklbj->qr_code)) ? trim((string)$data->inspectingMklbj->qr_code) : '';
+                    } elseif ($data->trans_from === 'INS' || $data->trans_from === null) {
+                        $insQr = ($data->inspecting && !empty($data->inspecting->qr_code)) ? trim((string)$data->inspecting->qr_code) : '';
+                    }
+                    $hasQr = ($gjQr !== '' || $insQr !== '');
+                    if (!$hasQr) {
+                        $btnClass = 'btn btn-danger center-block';
+                        $title = 'Belum ada QR Code di Gudang Jadi maupun Inspecting - klik untuk membuat/cetak QR';
+                    } else {
+                        $btnClass = $data->qr_print_at ? 'btn btn-success center-block' : ($gjQr === '' ? 'btn btn-info center-block' : 'btn btn-default center-block');
+                        $title = $data->qr_print_at ? 'QR sudah dicetak' : ($gjQr === '' ? 'QR ada di Inspecting (belum tersimpan di Gudang Jadi)' : 'QR belum dicetak');
+                    }
                     return Html::a('<span><i class="fa fa-qrcode"></i></span>', '#', [
-                        'class' => $printed,
+                        'class' => $btnClass,
+                        'title' => $title,
                         'data-id' => $data->id, // Add a data attribute to store the ID
                         'onclick' => 'openQRWindow(event, ' . $data->id . '); return false;', // Call custom function
                     ]);
-                    // return Html::a('<span><i class="fa fa-qrcode"></i></span>', '',
-                    //     [
-                    //         'onclick' => "window.open ('".Url::toRoute(['trn-gudang-jadi/qr',  'id' => $data->id])."'); return false", 
-                    //         'class' => $printed
-                    //     ]);
                 },
             ],
             [
@@ -202,17 +214,31 @@ $beforeButtons .= ' ' . Html::a('<i class=" glyphicon glyphicon-plus-sign"></i> 
                 'label'=>'ID Inspecting',
                 'value' => function($data){
                     /* @var $data TrnGudangJadi */
-                    if (!empty($data->qr_code)) {
-                        return $data->qr_code;
+                    $gjQr = trim((string)$data->qr_code);
+                    if ($gjQr !== '') {
+                        return Html::encode($gjQr);
                     }
+                    $insQr = '';
+                    if ($data->trans_from === 'MKL' || $data->trans_from === 'INS2') {
+                        $insQr = ($data->inspectingMklbj && !empty($data->inspectingMklbj->qr_code)) ? trim((string)$data->inspectingMklbj->qr_code) : '';
+                    } elseif ($data->trans_from === 'INS' || $data->trans_from === null) {
+                        $insQr = ($data->inspecting && !empty($data->inspecting->qr_code)) ? trim((string)$data->inspecting->qr_code) : '';
+                    }
+                    if ($insQr !== '') {
+                        return Html::encode($insQr) . '<br><span class="label label-info">QR Inspecting</span>';
+                    }
+                    $fallback = null;
                     if (!empty($data->id_from)) {
                         $prefix = $data->trans_from ?: 'INS';
-                        return $prefix . '-' . $data->id_from;
+                        $fallback = $prefix . '-' . $data->id_from;
+                    } elseif ($data->opnamePcs !== null && !empty($data->opnamePcs->qr_code)) {
+                        $fallback = $data->opnamePcs->qr_code;
                     }
-                    if ($data->opnamePcs !== null && !empty($data->opnamePcs->qr_code)) {
-                        return $data->opnamePcs->qr_code;
+                    $badge = '<span class="label label-danger">Tanpa QR Code</span>';
+                    if ($fallback !== null) {
+                        return Html::encode($fallback) . '<br>' . $badge;
                     }
-                    return null;
+                    return $badge;
                 },
             ],
             [
