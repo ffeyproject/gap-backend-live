@@ -65,6 +65,23 @@ function addItem(e, data, silent) {
     return true;
 }
 
+$('#return-stock-form').on('submit', function (event) {
+    var ids = itemTable.rows().data().toArray().map(function (item) {
+        return item.id;
+    });
+    if (!ids.length) {
+        event.preventDefault();
+        alert('Pilih item yang akan dikembalikan.');
+        return;
+    }
+    if (!confirm('Kembalikan ' + ids.length + ' item terpilih ke Gudang Jadi sebagai Stock?')) {
+        event.preventDefault();
+        return;
+    }
+    $(this).find('input[name="ids"]').val(JSON.stringify(ids));
+    $(this).find('button').prop('disabled', true);
+});
+
 function removeItem(id) {
     var currentData = itemTable.rows().data();
     var targetIndex = -1;

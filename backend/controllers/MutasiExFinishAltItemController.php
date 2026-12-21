@@ -3,6 +3,7 @@
 namespace backend\controllers;
 
 use Yii;
+use common\models\ar\TrnGudangJadi;
 use common\models\ar\MutasiExFinishAltItem;
 use common\models\ar\MutasiExFinishAltItemSearch;
 use yii\web\Controller;
@@ -24,6 +25,7 @@ class MutasiExFinishAltItemController extends Controller
                 'class' => VerbFilter::className(),
                 'actions' => [
                     'delete' => ['POST'],
+                    'return-stock' => ['POST'],
                 ],
             ],
         ];
@@ -35,13 +37,62 @@ class MutasiExFinishAltItemController extends Controller
      */
     public function actionIndex()
     {
-        $searchModel = new MutasiExFinishAltItemSearch();
+        $searchModel = new MutasiExFinishAltItemSearch(['status' => MutasiExFinishAltItem::STATUS_STOCK]);
         $dataProvider = $searchModel->search(Yii::$app->request->queryParams);
 
         return $this->render('index', [
             'searchModel' => $searchModel,
             'dataProvider' => $dataProvider,
         ]);
+    }
+
+    public function actionReturnStock()
+    {
+        $ids = json_decode((string)Yii::$app->request->post('ids'), true);
+        if (!is_array($ids) || !$ids) {
+            throw new \yii\web\BadRequestHttpException('Pilih item yang akan dikembalikan.');
+        }
+        foreach ($ids as $id) {
+            if (!filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])) {
+                throw new \yii\web\BadRequestHttpException('ID item tidak valid.');
+            }
+        }
+        $ids = array_unique($ids);
+        sort($ids, SORT_NUMERIC);
+        try {
+            Yii::$app->db->transaction(function () use ($ids) {
+                foreach ($ids as $id) {
+                    $item = MutasiExFinishAltItem::findBySql(
+                        'SELECT * FROM mutasi_ex_finish_alt_item WHERE id = :id FOR UPDATE',
+                        [':id' => $id]
+                    )->one();
+                    if (!$item || (int)$item->status !== MutasiExFinishAltItem::STATUS_STOCK) {
+                        throw new \DomainException("Item #{$id} sudah tidak tersedia.");
+                    }
+                    $stock = TrnGudangJadi::findBySql(
+                        'SELECT * FROM trn_gudang_jadi WHERE id = :id FOR UPDATE',
+                        [':id' => $item->gudang_jadi_id]
+                    )->one();
+                    if (!$stock || (int)$stock->status !== TrnGudangJadi::STATUS_MUTASI_EF) {
+                        throw new \DomainException("Status Gudang Jadi untuk item #{$id} sudah berubah.");
+                    }
+                    if (MutasiExFinishAltItem::find()->where(['gudang_jadi_id' => $stock->id])
+                        ->andWhere(['<>', 'id', $id])
+                        ->andWhere(['<>', 'status', MutasiExFinishAltItem::STATUS_KEMBALI])->exists()) {
+                        throw new \DomainException("Stok #{$stock->id} memiliki lebih dari satu catatan mutasi aktif.");
+                    }
+                    $item->status = MutasiExFinishAltItem::STATUS_KEMBALI;
+                    $stock->status = TrnGudangJadi::STATUS_STOCK;
+                    if (!$item->save(false, ['status']) || !$stock->save(false, ['status', 'updated_at', 'updated_by'])) {
+                        throw new \DomainException("Gagal mengembalikan item #{$id}.");
+                    }
+                }
+            });
+            Yii::$app->session->setFlash('success', count($ids) . ' item kembali menjadi Stock di Gudang Jadi.');
+        } catch (\DomainException $e) {
+            Yii::$app->session->setFlash('error', $e->getMessage() . ' Seluruh pengembalian dibatalkan.');
+        }
+        return $this->redirect(['index']);
     }
 
     /**

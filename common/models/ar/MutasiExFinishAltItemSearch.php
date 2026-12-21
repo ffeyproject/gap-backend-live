@@ -50,7 +50,7 @@ class MutasiExFinishAltItemSearch extends MutasiExFinishAltItem
     {
         $query = MutasiExFinishAltItem::find()->joinWith(['gudangJadi.wo.greige', 'mutasi']);
 
-        // add conditions that should always apply here
+        $query->andWhere(['<>', 'mutasi_ex_finish_alt_item.status', self::STATUS_KEMBALI]);
 
         $dataProvider = new ActiveDataProvider([
             'query' => $query,

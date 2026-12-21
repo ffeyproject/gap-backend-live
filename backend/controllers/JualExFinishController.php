@@ -118,7 +118,13 @@ class JualExFinishController extends Controller
                         ])->execute();
 
                         // UPDATE status table mutasi_ex_finish_alt_item menjadi dijual
-                        Yii::$app->db->createCommand()->update(MutasiExFinishAltItem::tableName(), ['status' => MutasiExFinishAltItem::STATUS_DIJUAL], ['id'=>$item['id']])->execute();
+                        $updated = MutasiExFinishAltItem::updateAll(
+                            ['status' => MutasiExFinishAltItem::STATUS_DIJUAL],
+                            ['id' => $item['id'], 'status' => MutasiExFinishAltItem::STATUS_STOCK]
+                        );
+                        if ($updated !== 1) {
+                            throw new HttpException(409, 'Item sudah terjual atau dikembalikan. Muat ulang daftar stok.');
+                        }
                     }
 
                     $transaction->commit();

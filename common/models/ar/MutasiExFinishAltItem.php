@@ -22,6 +22,7 @@ class MutasiExFinishAltItem extends \yii\db\ActiveRecord
 {
     const STATUS_STOCK = 1;
     const STATUS_DIJUAL = 2;
+    const STATUS_KEMBALI = 3;
 
     /**
      * @return array
@@ -37,6 +38,9 @@ class MutasiExFinishAltItem extends \yii\db\ActiveRecord
      * @return string
      */
     public function getStatusName(){
+        if ((int)$this->status === self::STATUS_KEMBALI) {
+            return 'Kembali ke Gudang Jadi';
+        }
         return self::statusOptions()[$this->status];
     }
 

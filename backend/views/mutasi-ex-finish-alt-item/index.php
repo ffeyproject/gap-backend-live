@@ -219,7 +219,7 @@ $this->params['breadcrumbs'][] = $this->title;
 
     <div class="panel panel-success" style="margin-top: 20px;">
         <div class="panel-heading" style="display: flex; justify-content: space-between; align-items: center; padding: 10px 15px;">
-            <strong style="font-size: 15px;"><i class="glyphicon glyphicon-shopping-cart"></i> Item Untuk Dijual</strong>
+            <strong style="font-size: 15px;"><i class="glyphicon glyphicon-shopping-cart"></i> Item Terpilih</strong>
             <div>
                 <span id="selected-summary" class="label label-primary" style="font-size: 12px; padding: 6px 12px; margin-right: 10px;">0 Item Terpilih</span>
                 <button type="button" id="btnClearItems" class="btn btn-xs btn-danger"><i class="glyphicon glyphicon-trash"></i> Kosongkan Daftar</button>
@@ -257,6 +257,12 @@ $this->params['breadcrumbs'][] = $this->title;
         </div>
 
         <div class="panel-footer text-right">
+            <?php if (\mdm\admin\components\Helper::checkRoute('return-stock')): ?>
+                <?= Html::beginForm(['return-stock'], 'post', ['id' => 'return-stock-form', 'style' => 'display:inline-block']) ?>
+                <?= Html::hiddenInput('ids') ?>
+                <?= Html::submitButton('<i class="glyphicon glyphicon-repeat"></i> Kembalikan ke Gudang Jadi', ['class' => 'btn btn-warning btn-lg']) ?>
+                <?= Html::endForm() ?>
+            <?php endif; ?>
             <?=Html::button('<i class="glyphicon glyphicon-ok"></i> Jual Item Terpilih', ['id'=>'BtnJual', 'class'=>'btn btn-success btn-lg'])?>
         </div>
     </div>
