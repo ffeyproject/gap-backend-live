@@ -58,6 +58,15 @@ class TrnKirimBuyerHeaderController extends Controller
         $searchModel->is_export = ($tab === 'export');
         $searchModel->is_bebas = false;
 
+        if (Yii::$app->request->isAjax && Yii::$app->request->get('drafts') === '1') {
+            $searchModel->status = TrnKirimBuyerHeader::STATUS_DRAFT;
+            $drafts = $searchModel->search([]);
+            $drafts->query->with('customer')->orderBy(['trn_kirim_buyer_header.id' => SORT_DESC]);
+            $drafts->setSort(false);
+            $drafts->setPagination(['pageSize' => 20]);
+            return $this->renderPartial('_drafts', ['drafts' => $drafts]);
+        }
+
         $dataProvider = $searchModel->search(Yii::$app->request->queryParams);
 
         $countLokal = TrnKirimBuyerHeader::find()

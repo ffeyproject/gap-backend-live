@@ -180,7 +180,11 @@ $currEqMeter = $currSummary['qty_meter'] + \backend\components\Converter::yardTo
                         ($isExport
                             ? Html::a('<i class="glyphicon glyphicon-plus"></i> Tambah Pengiriman Export', ['create', 'is_export' => 1], ['class' => 'btn btn-primary', 'title' => 'Buat Pengiriman Export Baru'])
                             : Html::a('<i class="glyphicon glyphicon-plus"></i> Tambah Pengiriman Lokal', ['create', 'is_export' => 0], ['class' => 'btn btn-success', 'title' => 'Buat Pengiriman Lokal Baru'])
-                        ),
+                        ) . ' ' . Html::button('<i class="fa fa-file-text-o"></i> Daftar Draft', [
+                            'class' => 'btn btn-warning',
+                            'data-toggle' => 'modal',
+                            'data-target' => '#shipping-drafts',
+                        ]),
                         ['class' => 'btn-group', 'role' => 'group']
                     ),
                 ],
@@ -289,3 +293,156 @@ $currEqMeter = $currSummary['qty_meter'] + \backend\components\Converter::yardTo
     </div>
 
 </div>
+
+<div class="modal fade" id="shipping-drafts" tabindex="-1" role="dialog" aria-labelledby="shipping-drafts-title"
+     style="--accent: <?= $isExport ? '#245ac3' : '#08745e' ?>; --tint: <?= $isExport ? '#edf4ff' : '#e5f7f0' ?>;"
+     data-url="<?= Html::encode(Url::to(['index', 'tab' => $tab, 'drafts' => 1])) ?>">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <span class="draft-icon"><i class="fa <?= $isExport ? 'fa-plane' : 'fa-truck' ?>" aria-hidden="true"></i></span>
+                <h4 class="modal-title" id="shipping-drafts-title">Draft <?= $tabTitle ?></h4>
+                <button type="button" class="draft-close" data-dismiss="modal" aria-label="Tutup">&times;</button>
+            </div>
+            <div class="modal-body" aria-live="polite"></div>
+        </div>
+    </div>
+</div>
+<?php
+$this->registerCss(<<<'CSS'
+#shipping-drafts.fade .modal-dialog {
+    transform: translateY(18px) scale(.98);
+    transition: transform .26s cubic-bezier(.2,.8,.2,1);
+}
+#shipping-drafts.in .modal-dialog { transform: none; }
+#shipping-drafts .modal-content {
+    border: 0;
+    border-radius: 18px;
+    overflow: hidden;
+    background: #fff;
+    color: #192f42;
+    box-shadow: 0 24px 80px rgba(8,32,52,.25);
+}
+#shipping-drafts .modal-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 20px 24px;
+    background: linear-gradient(110deg,var(--tint),#fff 80%);
+    border: 0;
+}
+#shipping-drafts .modal-title { font-size: 21px; font-weight: 600; }
+#shipping-drafts .draft-icon, #shipping-drafts .draft-close {
+    display: grid;
+    place-items: center;
+    border-radius: 12px;
+    flex: none;
+}
+#shipping-drafts .draft-icon {
+    width: 44px;
+    height: 44px;
+    background: var(--accent);
+    color: white;
+    font-size: 21px;
+}
+#shipping-drafts .draft-close {
+    margin-left: auto;
+    width: 34px;
+    height: 34px;
+    background: #f1f5f8;
+    border: none;
+    font-size: 24px;
+    line-height: 1;
+    transition: background .2s;
+}
+#shipping-drafts .draft-close:hover { background: #dfe8ef; }
+#shipping-drafts .modal-body { padding: 0; }
+#shipping-drafts .draft-scroll { max-height: 57vh; overflow: auto; }
+#shipping-drafts table { width: 100%; border-collapse: separate; border-spacing: 0; }
+#shipping-drafts th, #shipping-drafts td {
+    padding: 13px 16px;
+    border-bottom: 1px solid #e8eef2;
+    white-space: nowrap;
+}
+#shipping-drafts th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #f5f8fb;
+    color: #526477;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+}
+#shipping-drafts td:nth-child(3) { white-space: normal; min-width: 155px; font-weight: 600; }
+#shipping-drafts td small { display: block; color: #62758a; font-size: 13px; }
+#shipping-drafts tbody tr { transition: background .18s; }
+#shipping-drafts tbody tr:hover { background: #f6fafc; }
+#shipping-drafts .draft-link {
+    display: inline-block;
+    color: var(--accent);
+    background: var(--tint);
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-weight: 600;
+    transition: background .18s, color .18s;
+}
+#shipping-drafts .draft-link i { margin-left: 6px; transition: transform .2s; }
+#shipping-drafts .draft-link:hover { color: white; background: var(--accent); }
+#shipping-drafts .draft-link:hover i { transform: translateX(3px); }
+#shipping-drafts .draft-footer {
+    padding: 15px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    color: #526477;
+}
+#shipping-drafts .pagination { margin: 0; }
+#shipping-drafts .pagination li > * { border: 0; border-radius: 7px; margin: 1px; padding: 6px 10px; }
+#shipping-drafts .pagination .active > * { background: var(--accent); color: white; }
+#shipping-drafts .draft-state { padding: 54px 16px; text-align: center; color: #526477; }
+#shipping-drafts .draft-state i { display: block; font-size: 28px; color: var(--accent); margin-bottom: 12px; }
+@keyframes shippingDraftEnter {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+#shipping-drafts .draft-scroll, #shipping-drafts .draft-state { animation: shippingDraftEnter .22s ease-out; }
+@media (max-width: 767px) {
+    #shipping-drafts .modal-header { padding: 14px; gap: 10px; }
+    #shipping-drafts .modal-title { font-size: 17px; }
+    #shipping-drafts .draft-footer { justify-content: center; padding: 12px; }
+    #shipping-drafts th, #shipping-drafts td { padding: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #shipping-drafts, #shipping-drafts * { transition: none !important; animation: none !important; }
+}
+CSS
+);
+$this->registerJs(<<<'JS'
+var draftModal = $('#shipping-drafts');
+var draftRequest;
+function loadShippingDrafts(url) {
+    var body = draftModal.find('.modal-body');
+    if (draftRequest) draftRequest.abort();
+    body.html('<div class="draft-state"><i class="fa fa-circle-o-notch fa-spin" aria-hidden="true"></i>Memuat draft...</div>');
+    draftRequest = $.get(url).done(function (html) {
+        body.html(html);
+    }).fail(function (xhr, status) {
+        if (status === 'abort') return;
+        body.html('<div class="draft-state"><p>Draft gagal dimuat.</p><button type="button" class="btn btn-default">Coba lagi</button></div>');
+        body.find('button').one('click', function () { loadShippingDrafts(url); });
+    });
+}
+draftModal.on('show.bs.modal', function () {
+    loadShippingDrafts(draftModal.data('url'));
+}).on('hide.bs.modal', function () {
+    if (draftRequest) draftRequest.abort();
+}).on('click', '.pagination a', function (event) {
+    event.preventDefault();
+    loadShippingDrafts(this.href);
+});
+JS
+);
+?>
