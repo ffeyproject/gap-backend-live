@@ -147,7 +147,7 @@ use yii\helpers\Html;
                         ?>
                         </strong>
                     </td>
-                    <td><strong><?=$kirimBuyerModel->note?></strong></td>
+                    <td><strong><?=$kirimBuyerModel->note?><span class="sj-card-number" data-buyer-id="<?= (int)$kirimBuyerModel->id ?>"><?= !empty($showCardNumbers) && $kirimBuyerModel->cardNumberNote !== '' ? (trim((string)$kirimBuyerModel->note) !== '' ? ' / ' : '') . \yii\helpers\Html::encode($kirimBuyerModel->cardNumberNote) : '' ?></span></strong></td>
                 </tr>
                 <?php $i++; endforeach;?>
             <tr>

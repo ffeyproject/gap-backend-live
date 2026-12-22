@@ -257,11 +257,15 @@ $formatter = Yii::$app->formatter;
                                         ],
                                         [
                                             'label'=>'Keterangan',
-                                            'value'=> true ? $kirimBuyerModel->note.' '.
+                                            'value'=> $kirimBuyerModel->note . ' ' .
+                                                Html::tag('span', Html::encode(!empty($showCardNumbers) ? $kirimBuyerModel->cardNumberNote : ''), [
+                                                    'class' => 'sj-card-number',
+                                                    'data-buyer-id' => $kirimBuyerModel->id,
+                                                ]) . ' ' .
                                                 Html::a('<span class="glyphicon glyphicon-pencil" aria-hidden="true"></span>',
                                                     ['/trn-kirim-buyer/edit-note', 'id'=>$kirimBuyerModel->id],
                                                     ['onclick' => 'changeNote(event);', 'title' => 'Ganti Keterangan']
-                                                ) : $kirimBuyerModel->note,
+                                                ),
                                             'format'=>'raw'
                                         ],
                                     ],
@@ -384,12 +388,12 @@ $formatter = Yii::$app->formatter;
         </div>';
 
         if($model->is_export){
-            echo $this->render('child/_sj_export', ['model' => $model, 'dataProviderKirimBuyer'=>$dataProviderKirimBuyer, 'formatter'=>$formatter]);
+            echo $this->render('child/_sj_export', ['model' => $model, 'dataProviderKirimBuyer'=>$dataProviderKirimBuyer, 'formatter'=>$formatter, 'showCardNumbers' => $showCardNumbers ?? false]);
         }else{
             if($model->is_resmi){
-                echo $this->render('child/_sj_resmi', ['model' => $model, 'dataProviderKirimBuyer'=>$dataProviderKirimBuyer, 'formatter'=>$formatter]);
+                echo $this->render('child/_sj_resmi', ['model' => $model, 'dataProviderKirimBuyer'=>$dataProviderKirimBuyer, 'formatter'=>$formatter, 'showCardNumbers' => $showCardNumbers ?? false]);
             }else{
-                echo $this->render('child/_sj_non_resmi', ['model' => $model, 'dataProviderKirimBuyer'=>$dataProviderKirimBuyer, 'formatter'=>$formatter]);
+                echo $this->render('child/_sj_non_resmi', ['model' => $model, 'dataProviderKirimBuyer'=>$dataProviderKirimBuyer, 'formatter'=>$formatter, 'showCardNumbers' => $showCardNumbers ?? false]);
             }
         }
         
@@ -398,6 +402,7 @@ $formatter = Yii::$app->formatter;
             'model' => $model,
             'dataProviderKirimBuyer' => $dataProviderKirimBuyer,
             'formatter' => $formatter,
+            'showCardNumbers' => $showCardNumbers ?? false,
             'realGrade' => isset($realGrade) ? (bool)$realGrade : false,
         ]);
         echo '</div>';

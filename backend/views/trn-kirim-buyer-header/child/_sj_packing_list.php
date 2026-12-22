@@ -9,15 +9,28 @@ use common\models\ar\{ TrnKirimBuyer, MstGreigeGroup, TrnStockGreige , TrnScGrei
 use yii\helpers\Html;
 
 $realGrade = isset($realGrade) ? (bool)$realGrade : false;
+$showCardNumbers = !empty($showCardNumbers);
+$cardsByBuyer = [];
+if ($showCardNumbers) {
+    foreach ($dataProviderKirimBuyer->models as $buyer) {
+        if ($buyer->cardNumberNote !== '') {
+            $cardsByBuyer[$buyer->id] = $buyer->cardNumberNote;
+        }
+    }
+}
 ?>
 
-<div class="box">
+<div class="box" data-card-numbers="<?= Html::encode(\yii\helpers\Json::encode($cardsByBuyer)) ?>">
     <div class="box-header with-border">
         <h3 class="box-title">PACKING LIST</h3>
         <div class="box-tools pull-right" style="display: flex; align-items: center; gap: 10px;">
             <label style="font-weight: normal; margin: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="Tampilkan grading sesuai data stok real (mis. A+, A*)">
-                <input type="checkbox" id="toggleRealGrade" <?= $realGrade ? 'checked' : '' ?> onchange="toggleRealGradePL(this)">
+                <input type="checkbox" id="toggleRealGrade" <?= $realGrade && !$showCardNumbers ? 'checked' : '' ?> onchange="toggleRealGradePL(this)">
                 <span>Grading Real</span>
+            </label>
+            <label style="font-weight: normal; margin: 0; cursor: pointer;">
+                <input type="checkbox" id="toggleRealGradeCard" <?= $showCardNumbers ? 'checked' : '' ?> onchange="toggleRealGradePL(this)">
+                Grading Real + Nomor Kartu
             </label>
             <?=Html::button('<i class="fa fa-print" aria-hidden="true"></i>', ['class'=>'btn btn-default btn-xs', 'onclick'=>'printDivPL("packingList")'])?>
         </div>
@@ -166,6 +179,14 @@ $realGrade = isset($realGrade) ? (bool)$realGrade : false;
                         // Check if the color already exists and append the qty
                         if (!isset($groupedByNoBal[$no_bal][$no_wo]['colors'][$color])) {
                             $groupedByNoBal[$no_bal][$no_wo]['colors'][$color] = [];
+                        }
+
+                        if ($showCardNumbers) {
+                            $batchData = &$groupedByNoBal[$no_bal][$no_wo]['colors'][$color]['batch'][$batch];
+                            $description = $note === '-' ? '' : trim($note);
+                            $number = $pssk->cardNumber;
+                            $batchData['remarks'][$description][$number] = $number;
+                            unset($batchData);
                         }
 
                         $groupedByNoBal[$no_bal][$no_wo]['colors'][$color]['batch'][$batch]['lots'][$noLot]['grade'][$grade][] = [
@@ -362,9 +383,24 @@ $realGrade = isset($realGrade) ? (bool)$realGrade : false;
                                                 echo '<td colspan="12" style="text-align: center; padding: 2px 4px;">' . $sample . ' ' . $mstunit . ' Sample</td>';
                                             echo '</tr></table>';
                                         }
-                                        if(!empty($colorGroup['note']) && $colorGroup['note'] !== '-'){
+                                        $note = $colorGroup['note'];
+                                        if ($showCardNumbers) {
+                                            $lines = [];
+                                            foreach ($lotsData['remarks'] as $description => $numbers) {
+                                                unset($numbers['']);
+                                                $parts = (string)$description === '' ? [] : [$description];
+                                                if ($numbers) {
+                                                    $parts[] = 'NK: ' . implode(', ', $numbers);
+                                                }
+                                                if ($parts) {
+                                                    $lines[] = Html::encode(implode(' / ', $parts));
+                                                }
+                                            }
+                                            $note = implode('<br>', $lines);
+                                        }
+                                        if (!empty($note) && $note !== '-') {
                                             echo '<table class="pl-note"><tr>';
-                                                echo '<td colspan="12" style="text-align: center; padding: 2px 4px;">' . $colorGroup['note'] . '</td>';
+                                            echo '<td colspan="12" style="text-align: center; padding: 2px 4px;">' . $note . '</td>';
                                             echo '</tr></table>';
                                         }
                                     ?>

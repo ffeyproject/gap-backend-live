@@ -572,11 +572,26 @@ $(document).on('input change', '#SizePieceText', function() {
     $('#packingList .piece-cell').css('font-size', val + 'px');
 });
 
+function updateDeliveryCardNumbers() {
+    var numbers = $('#packingListWrapper [data-card-numbers]').data('card-numbers') || {};
+    $('.sj-card-number').each(function () {
+        var number = numbers[this.dataset.buyerId];
+        $(this).empty();
+        if (number) {
+            if (this.parentNode.textContent.trim()) {
+                $(this).append(' / ');
+            }
+            $(this).append(document.createTextNode(number));
+        }
+    });
+}
+
+
 function toggleRealGradePL(checkbox) {
     var isReal = checkbox.checked ? 1 : 0;
     var url = new URL(window.location.href);
     if (isReal) {
-        url.searchParams.set('real_grade', '1');
+        url.searchParams.set('real_grade', checkbox.id === 'toggleRealGradeCard' ? '2' : '1');
     } else {
         url.searchParams.delete('real_grade');
     }
@@ -595,6 +610,7 @@ function toggleRealGradePL(checkbox) {
         },
         success: function (html) {
             $('#packingListWrapper').html(html);
+            updateDeliveryCardNumbers();
             window.history.replaceState({}, '', url.toString());
             var sizeText = $('#SizeText').val();
             if (sizeText) {

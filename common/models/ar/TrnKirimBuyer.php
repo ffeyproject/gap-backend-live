@@ -203,4 +203,16 @@ class TrnKirimBuyer extends \yii\db\ActiveRecord
                 throw new NotAcceptableHttpException('Unit '.MstGreigeGroup::unitOptions()[$this->scGreige->greigeGroup->unit].' belum didukung');
         }
     }
+
+    public function getCardNumberNote()
+    {
+        $numbers = [];
+        foreach ($this->trnKirimBuyerItems as $item) {
+            $number = $item->cardNumber;
+            if ($number !== '') {
+                $numbers[$number] = $number;
+            }
+        }
+        return $numbers ? 'NK: ' . implode(', ', $numbers) : '';
+    }
 }

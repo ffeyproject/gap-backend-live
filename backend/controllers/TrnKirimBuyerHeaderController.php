@@ -333,11 +333,19 @@ class TrnKirimBuyerHeaderController extends Controller
     public function actionView($id, $real_grade = 0)
     {
         $model = $this->findModel($id);
-        $realGrade = (int)$real_grade === 1;
+        $showCardNumbers = (int)$real_grade === 2;
+        $realGrade = (int)$real_grade === 1 || $showCardNumbers;
+        $buyerQuery = $model->getTrnKirimBuyers();
+        if ($showCardNumbers) {
+            $buyerQuery->with([
+                'trnKirimBuyerItems.stock.inspecting.inspecting.kartuProcessDyeing',
+                'trnKirimBuyerItems.stock.inspecting.inspecting.kartuProcessPrinting',
+            ]);
+        }
 
         if (Yii::$app->request->isAjax && (int)Yii::$app->request->get('ajax_pl', 0) === 1) {
             $dataProviderKirimBuyer = new ActiveDataProvider([
-                'query' => $model->getTrnKirimBuyers(),
+                'query' => $buyerQuery,
                 'pagination' => false,
                 'sort' => [
                     'defaultOrder' => [
@@ -350,6 +358,7 @@ class TrnKirimBuyerHeaderController extends Controller
                 'model' => $model,
                 'dataProviderKirimBuyer' => $dataProviderKirimBuyer,
                 'formatter' => Yii::$app->formatter,
+                'showCardNumbers' => $showCardNumbers,
                 'realGrade' => $realGrade,
             ]);
         }
@@ -386,7 +395,7 @@ class TrnKirimBuyerHeaderController extends Controller
         ]);
 
         $dataProviderKirimBuyer = new ActiveDataProvider([
-            'query' => $model->getTrnKirimBuyers(),
+            'query' => $buyerQuery,
             'pagination' => false,
             'sort' => [
                 'defaultOrder' => [
@@ -399,6 +408,7 @@ class TrnKirimBuyerHeaderController extends Controller
             'model' => $model,
             'providerStock'=>$providerStock,
             'dataProviderKirimBuyer'=>$dataProviderKirimBuyer,
+            'showCardNumbers' => $showCardNumbers,
             'realGrade' => $realGrade,
         ]);
     }

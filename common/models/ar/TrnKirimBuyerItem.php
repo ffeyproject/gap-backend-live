@@ -83,6 +83,17 @@ class TrnKirimBuyerItem extends \yii\db\ActiveRecord
         return $this->stock ? $this->stock->grade : null;
     }
 
+    public function getCardNumber()
+    {
+        $stock = $this->stock;
+        if (!$stock || !in_array($stock->trans_from, ['INS', null], true)) {
+            return '';
+        }
+        $inspection = $stock->inspecting->inspecting ?? null;
+        return trim((string)($inspection->kartuProcessDyeing->nomor_kartu
+            ?? $inspection->kartuProcessPrinting->nomor_kartu ?? ''));
+    }
+
     public function getBatchNo()
     {
         return $this->stock ? $this->stock->getBatchNo() : '-';
