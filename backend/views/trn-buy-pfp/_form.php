@@ -126,6 +126,34 @@ use yii\web\View;
         </div>
 
         <div class="col-md-4">
+            <?php $itemLimit = 999; ?>
+            <?php if ($model->isNewRecord): ?>
+                <div class="box">
+                    <div class="box-header with-border">
+                        <h3 class="box-title">Add Multiple Items</h3>
+                    </div>
+                    <div class="box-body">
+                        <div class="row">
+                            <div class="col-xs-4">
+                                <label for="qty-add-multiple">Qty (Meter)</label>
+                                <input type="text" inputmode="decimal" id="qty-add-multiple" class="form-control">
+                            </div>
+                            <div class="col-xs-4">
+                                <label for="pcs-add-multiple">Pcs</label>
+                                <input type="text" inputmode="numeric" id="pcs-add-multiple" class="form-control">
+                            </div>
+                            <div class="col-xs-4">
+                                <label class="invisible" aria-hidden="true">Add</label>
+                                <?= Html::button('Add', [
+                                    'class' => 'btn btn-success btn-flat btn-block',
+                                    'id' => 'BtnAddMultiple',
+                                    'data-item-limit' => $itemLimit,
+                                ]) ?>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            <?php endif; ?>
             <div class="box">
                 <div class="box-header with-border">
                     <h3 class="box-title">Items</h3>
@@ -136,7 +164,7 @@ use yii\web\View;
                         'widgetContainer' => 'dynamicform_wrapper', // required: only alphanumeric characters plus "_" [A-Za-z0-9_]
                         'widgetBody' => '.container-items', // required: css class selector
                         'widgetItem' => '.item', // required: css class
-                        //'limit' => 4, // the maximum times, an element can be cloned (default 999)
+                        'limit' => $itemLimit,
                         //'min' => 0, // 0 or 1 (default 1)
                         'insertButton' => '.add-item', // css class
                         'deleteButton' => '.remove-item', // css class
