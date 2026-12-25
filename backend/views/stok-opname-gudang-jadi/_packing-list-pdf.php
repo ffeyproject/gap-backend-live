@@ -115,7 +115,7 @@ $totalSatuan2 = [];
             <th width="10%" rowspan="2">NO WO</th>
             <th width="12%" rowspan="2">DESIGN</th>
             <th colspan="3">JUMLAH</th>
-            <th width="49%" rowspan="2">PIECE LENGTH</th>
+            <th width="49%" rowspan="2" colspan="11">PIECE LENGTH</th>
         </tr>
         <tr>
             <th width="10%">COLOR</th>
@@ -126,13 +126,11 @@ $totalSatuan2 = [];
     <tbody>
         <?php if (empty($grouped)): ?>
             <tr>
-                <td colspan="6" style="text-align: center; padding: 15px;">Tidak ada data stok opname.</td>
+                <td colspan="16" style="text-align: center; padding: 15px;">Tidak ada data stok opname.</td>
             </tr>
         <?php else: ?>
             <?php foreach ($grouped as $woNo => $woData): ?>
                 <?php
-                $woRowspan = count($woData['colors']);
-                $isFirstWoRow = true;
                 $designText = Html::encode($woData['artikel']);
                 if (!empty($woData['design']) && $woData['design'] !== '-') {
                     $designText .= '<br>' . Html::encode($woData['design']);
@@ -157,54 +155,33 @@ $totalSatuan2 = [];
                         ? number_format($colorData['total_qty'], 0, '.', ',')
                         : number_format($colorData['total_qty'], 2, '.', ',');
                     ?>
-                    <tr>
-                        <?php if ($isFirstWoRow): ?>
-                            <td rowspan="<?= $woRowspan ?>" style="text-align: center;"><?= Html::encode($woNo) ?></td>
-                            <td rowspan="<?= $woRowspan ?>" style="text-align: center;"><?= $designText ?></td>
-                            <?php $isFirstWoRow = false; ?>
-                        <?php endif; ?>
-
-                        <td style="text-align: center;"><?= Html::encode($color) ?></td>
-                        <td class="pl-summary-col">
-                            <strong><?= $colorData['total_pcs'] ?> PCS</strong><br>
-                            <?= implode('<br>', $pcsBreakdown) ?>
-                        </td>
-                        <td class="pl-summary-col">
-                            <strong><?= $totalColorQtyFmt ?> <?= Html::encode($uName) ?></strong><br>
-                            <?= implode('<br>', $qtyBreakdown) ?>
-                        </td>
-                        <td class="pl-nested-cell">
-                            <table class="pl-nested">
-                                <?php foreach ($colorData['grades'] as $gradeInfo): ?>
-                                    <tr>
-                                        <td style="width: 24px; text-align: center; font-weight: bold;"><?= Html::encode($gradeInfo['label']) ?></td>
-                                        <td style="padding: 0;">
-                                            <table class="pl-pieces">
-                                                <?php
-                                                $pieces = $gradeInfo['pieces'];
-                                                $count = count($pieces);
-                                                $itemsPerRow = 10;
-                                                $totalRows = (int)ceil($count / $itemsPerRow);
-                                                for ($r = 0; $r < $totalRows; $r++):
-                                                ?>
-                                                    <tr>
-                                                        <?php for ($c = 0; $c < $itemsPerRow; $c++): ?>
-                                                            <?php $idx = $r * $itemsPerRow + $c; ?>
-                                                            <?php if ($idx < $count): ?>
-                                                                <td><?= (float)$pieces[$idx] ?></td>
-                                                            <?php else: ?>
-                                                                <td>&nbsp;</td>
-                                                            <?php endif; ?>
-                                                        <?php endfor; ?>
-                                                    </tr>
-                                                <?php endfor; ?>
-                                            </table>
-                                        </td>
-                                    </tr>
+                    <?php $showSummary = true; ?>
+                    <?php foreach ($colorData['grades'] as $gradeInfo): ?>
+                        <?php foreach (array_chunk($gradeInfo['pieces'], 10) as $pieces): ?>
+                            <tr>
+                                <td class="pl-identity"><?= Html::encode($woNo) ?></td>
+                                <td class="pl-identity"><?= $designText ?></td>
+                                <td class="pl-identity"><?= Html::encode($color) ?></td>
+                                <td class="pl-summary-col">
+                                    <?php if ($showSummary): ?>
+                                        <strong><?= $colorData['total_pcs'] ?> PCS</strong><br>
+                                        <?= implode('<br>', $pcsBreakdown) ?>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="pl-summary-col">
+                                    <?php if ($showSummary): ?>
+                                        <strong><?= $totalColorQtyFmt ?> <?= Html::encode($uName) ?></strong><br>
+                                        <?= implode('<br>', $qtyBreakdown) ?>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="pl-grade"><?= Html::encode($gradeInfo['label']) ?></td>
+                                <?php foreach (array_pad($pieces, 10, null) as $piece): ?>
+                                    <td class="pl-piece"><?= $piece ?? '&nbsp;' ?></td>
                                 <?php endforeach; ?>
-                            </table>
-                        </td>
-                    </tr>
+                            </tr>
+                            <?php $showSummary = false; ?>
+                        <?php endforeach; ?>
+                    <?php endforeach; ?>
                 <?php endforeach; ?>
             <?php endforeach; ?>
 
@@ -225,7 +202,7 @@ $totalSatuan2 = [];
                         ?>
                     </strong>
                 </td>
-                <td></td>
+                <td colspan="11"></td>
             </tr>
         <?php endif; ?>
     </tbody>

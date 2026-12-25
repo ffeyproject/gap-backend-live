@@ -942,30 +942,21 @@ class StokOpnameGudangJadiController extends Controller
                     font-weight: bold;
                     background-color: #f2f2f2;
                 }
-                td.pl-nested-cell {
-                    padding: 0;
-                    border: 1px solid #000;
-                }
-                table.pl-nested {
-                    width: 100%;
-                    border-collapse: collapse;
-                }
-                table.pl-nested td {
-                    border: 1px solid #000;
-                    padding: 2px 4px;
-                }
-                table.pl-pieces {
-                    width: 100%;
-                    border-collapse: collapse;
-                    table-layout: fixed;
-                }
-                table.pl-pieces td {
-                    border: 1px solid #000;
+                .pl-identity,
+                .pl-grade,
+                .pl-piece {
                     text-align: center;
-                    font-size: 11px;
+                }
+                .pl-grade,
+                .pl-piece {
                     font-weight: bold;
                     padding: 3px 2px;
-                    width: 10%;
+                }
+                .pl-grade {
+                    width: 4%;
+                }
+                .pl-piece {
+                    width: 4.5%;
                 }
                 .pl-summary-col {
                     text-align: left;
