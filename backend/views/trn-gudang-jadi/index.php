@@ -13,7 +13,6 @@ use yii\web\JsExpression;
 use yii\web\View;
 use yii\web\JqueryAsset;
 
-use mdm\admin\components\Helper;
 
 /* @var $this yii\web\View */
 /* @var $searchModel common\models\ar\TrnGudangJadiSearch */
@@ -24,9 +23,12 @@ use mdm\admin\components\Helper;
 $this->title = 'Gudang Jadi';
 $this->params['breadcrumbs'][] = $this->title;
 
-$canSyncRak = Helper::checkRoute('sync-rak-opname');
-$canMoveLocation = Helper::checkRoute('move-location');
-$canSetOutEmptyInspecting = Helper::checkRoute('/trn-gudang-jadi/set-out-empty-inspecting');
+$user = Yii::$app->user;
+$fullAccess = $user->can('/*');
+$canSyncRak = $fullAccess || $user->can('/trn-gudang-jadi/sync-rak-opname');
+$canMoveLocation = $fullAccess || $user->can('/trn-gudang-jadi/move-location');
+$canSetOutEmptyInspecting = $fullAccess || $user->can('/trn-gudang-jadi/set-out-empty-inspecting');
+$canAddAllItems = $fullAccess || $user->can('Gudang Jadi - Add All Items');
 if ($canSetOutEmptyInspecting) {
     Select2Asset::register($this);
 }
@@ -94,10 +96,13 @@ if ($canSetOutEmptyInspecting) {
         'title' => 'Set stok dengan ID Inspecting kosong menjadi OUT berdasarkan tahun Created At'
     ]);
 }
-$beforeButtons .= ' ' . Html::a('<i class=" glyphicon glyphicon-plus-sign"></i> Add All Items', 'javascript:void(0)', [
-    'class' => 'btn btn-success',
-    'onclick' => 'choseAllItems(); return false;'
-]) . ' <span class="label label-info" style="margin-left: 10px; padding: 6px 10px; font-size: 11px;"><i class="fa fa-info-circle"></i> Baris Biru = Sudah Masuk Stok Opname</span>';
+if ($canAddAllItems) {
+    $beforeButtons .= ' ' . Html::a('<i class=" glyphicon glyphicon-plus-sign"></i> Add All Items', 'javascript:void(0)', [
+        'class' => 'btn btn-success',
+        'onclick' => 'choseAllItems(); return false;'
+    ]);
+}
+$beforeButtons .= ' <span class="label label-info" style="margin-left: 10px; padding: 6px 10px; font-size: 11px;"><i class="fa fa-info-circle"></i> Baris Biru = Sudah Masuk Stok Opname</span>';
 ?>
 <!-- <div class="trn-gudang-jadi-index" style="overflow-x: auto; width: 100%;"> -->
 <div class="trn-gudang-jadi-index">

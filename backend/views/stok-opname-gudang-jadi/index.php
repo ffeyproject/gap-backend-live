@@ -29,12 +29,19 @@ $this->params['breadcrumbs'][] = ['label' => 'Gudang Jadi', 'url' => ['/trn-guda
 $this->params['breadcrumbs'][] = $this->title;
 
 $panelButtons = [];
+$canUseAction = static function ($action) {
+    $user = Yii::$app->user;
+    return $user->can('/*') || $user->can('/stok-opname-gudang-jadi/' . $action);
+};
+$canMove = $canUseAction('move-location');
+$canDeleteBatch = $canUseAction('delete-batch');
+$canSyncColor = $canUseAction('sync-color');
 
 if (Helper::checkRoute('index')) {
     $panelButtons[] = Html::a('<i class="glyphicon glyphicon-refresh"></i> Refresh', ['index'], ['class' => 'btn btn-default']);
 }
 
-if (Helper::checkRoute('move-location')) {
+if ($canMove) {
     $panelButtons[] = Html::button('<i class="fa fa-arrows"></i> Move Location <span class="badge bg-green" id="badge-move-count" style="display: none; margin-left: 5px;">0</span>', [
         'class' => 'btn btn-warning',
         'id' => 'btn-move-location',
@@ -43,7 +50,7 @@ if (Helper::checkRoute('move-location')) {
     ]);
 }
 
-if (Helper::checkRoute('delete-batch')) {
+if ($canDeleteBatch) {
     $panelButtons[] = Html::button('<i class="fa fa-trash"></i> Hapus Terpilih <span class="badge bg-red" id="badge-delete-count" style="display: none; margin-left: 5px;">0</span>', [
         'class' => 'btn btn-danger',
         'id' => 'btn-delete-batch',
@@ -52,7 +59,7 @@ if (Helper::checkRoute('delete-batch')) {
     ]);
 }
 
-if (Helper::checkRoute('sync-color')) {
+if ($canSyncColor) {
     $panelButtons[] = Html::button('<i class="fa fa-paint-brush"></i> Sync Color / Warna <span class="badge bg-purple" id="badge-color-count" style="display: none; margin-left: 5px;">0</span>', [
         'class' => 'btn btn-info',
         'id' => 'btn-sync-color',
@@ -61,7 +68,7 @@ if (Helper::checkRoute('sync-color')) {
     ]);
 }
 
-if (Helper::checkRoute('sync-status-out')) {
+if ($canUseAction('sync-status-out')) {
     $panelButtons[] = Html::a('<i class="fa fa-refresh"></i> Sync Status Out', ['sync-status-out'], [
         'class' => 'btn btn-default',
         'data-confirm' => 'Apakah Anda yakin ingin menyinkronkan status stok opname dengan status fisik Gudang Jadi saat ini?',
@@ -69,7 +76,7 @@ if (Helper::checkRoute('sync-status-out')) {
     ]);
 }
 
-if (Helper::checkRoute('sync-status-stock-gudang-jadi')) {
+if ($canUseAction('sync-status-stock-gudang-jadi')) {
     $panelButtons[] = Html::a('<i class="fa fa-cubes"></i> Sync Status Stock ke Gudang Jadi', ['sync-status-stock-gudang-jadi'], [
         'class' => 'btn btn-primary',
         'data-confirm' => 'Apakah Anda yakin ingin menyinkronkan status Gudang Jadi menjadi Stock untuk semua data opname yang berstatus Stock/Verified?',
@@ -77,7 +84,7 @@ if (Helper::checkRoute('sync-status-stock-gudang-jadi')) {
     ]);
 }
 
-if (Helper::checkRoute('sync-stock-gudang-jadi')) {
+if ($canUseAction('sync-stock-gudang-jadi')) {
     $panelButtons[] = Html::a('<i class="fa fa-plus-circle"></i> Sync & Tambah Stock Gudang Jadi', ['sync-stock-gudang-jadi'], [
         'class' => 'btn btn-success',
         'data-confirm' => 'Apakah Anda yakin ingin menyinkronkan data opname dan menambahkan stock ke Gudang Jadi yang belum memiliki ID Gudang Jadi?',
@@ -85,13 +92,13 @@ if (Helper::checkRoute('sync-stock-gudang-jadi')) {
     ]);
 }
 
-if (Helper::checkRoute('rekap')) {
+if ($canUseAction('rekap')) {
     $panelButtons[] = Html::a('<i class="fa fa-pie-chart"></i> Rekap Stok Opname', ['rekap'], ['class' => 'btn btn-info']);
 }
 
 $gridColumns = [];
 
-if (Helper::checkRoute('move-location') || Helper::checkRoute('delete-batch') || Helper::checkRoute('sync-color')) {
+if ($canMove || $canDeleteBatch || $canSyncColor) {
     $gridColumns[] = [
         'class' => 'kartik\grid\CheckboxColumn',
         'headerOptions' => ['class' => 'kartik-sheet-style'],
@@ -677,6 +684,7 @@ $gridColumns[] = [
     ]); ?>
 </div>
 
+<?php if ($canMove): ?>
 <!-- Modal Move Location -->
 <div class="modal fade" id="modal-move-location" tabindex="-1" role="dialog" aria-labelledby="modalMoveLocationLabel">
     <div class="modal-dialog" role="document">
@@ -706,6 +714,7 @@ $gridColumns[] = [
         </div>
     </div>
 </div>
+<?php endif; ?>
 
 <?php
 $moveLocationUrl = Url::to(['move-location']);
