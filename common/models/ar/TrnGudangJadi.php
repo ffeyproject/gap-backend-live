@@ -13,6 +13,7 @@ use yii\behaviors\TimestampBehavior;
  * @property int|null $jenis_gudang 1=Lokal, 2=Export, 3=Grade B, 4=Verpacking
  * @property int $wo_id
  * @property int $source Asal kain, 1=Packing/Inspecting 2=Makloon Proses 3=Makloon Finish 4=Retur Buyer
+ * @property string|null $article
  * @property string|null $source_ref Nomor referensi source, misalnya nomor inspecting, no surat terima dari makloon, dll.
  * @property int $unit Mengacu pada MstGreigeGroup::unitOptions()
  * @property int $qty Unit menyesuaikan pada kuantiti penerimaan, tidak lagi harus sama dengan greige group
@@ -40,6 +41,8 @@ use yii\behaviors\TimestampBehavior;
  */
 class TrnGudangJadi extends \yii\db\ActiveRecord
 {
+    public $displayArticle;
+
     const JENIS_GUDANG_LOKAL = 1; const JENIS_GUDANG_EXPORT = 2; const JENIS_GUDANG_GRADE_B = 3; const JENIS_GUDANG_VERPACKING = 4;
     /**
      * @return array
@@ -228,7 +231,7 @@ class TrnGudangJadi extends \yii\db\ActiveRecord
             ['jenis_gudang', 'in', 'range' => [self::JENIS_GUDANG_LOKAL, self::JENIS_GUDANG_EXPORT, self::JENIS_GUDANG_GRADE_B]],
 
             [['note'], 'string'],
-            [['source_ref', 'no', 'color', 'no_memo_repair', 'no_memo_ganti_greige', 'locs_code', 'trans_from', 'qr_code', 'qr_code_desc'], 'string', 'max' => 255],
+            [['source_ref', 'article', 'no', 'color', 'no_memo_repair', 'no_memo_ganti_greige', 'locs_code', 'trans_from', 'qr_code', 'qr_code_desc'], 'string', 'max' => 255],
             [['wo_id'], 'exist', 'skipOnError' => true, 'targetClass' => TrnWo::className(), 'targetAttribute' => ['wo_id' => 'id']],
 
             [['hasil_pemotongan', 'dipotong'], 'boolean'],
@@ -250,6 +253,7 @@ class TrnGudangJadi extends \yii\db\ActiveRecord
             'wo_id' => 'Wo ID',
             'source' => 'Source',
             'source_ref' => 'Source Ref',
+            'article' => 'Nama Article',
             'unit' => 'Unit',
             'qty' => 'Qty',
             'no_urut' => 'No Urut',

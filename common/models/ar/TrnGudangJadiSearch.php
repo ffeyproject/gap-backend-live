@@ -33,6 +33,7 @@ class TrnGudangJadiSearch extends TrnGudangJadi
         return [
             [['id', 'jenis_gudang', 'wo_id', 'source', 'unit', 'no_urut', 'status', 'created_at', 'created_by', 'updated_at', 'updated_by', 'greige_id'], 'integer'],
             ['qty', 'number'],
+            [['article'], 'string'],
             [['source_ref', 'no', 'date', 'note', 'dipotong', 'hasil_pemotongan', 'woNo', 'dateRange', 'scNo', 'marketingName', 'customerName', 'color', 'grade','locs_code','no_lot', 'lot_no', 'id_asal', 'qr_status'], 'safe'],
         ];
     }
@@ -66,17 +67,32 @@ class TrnGudangJadiSearch extends TrnGudangJadi
             // ))")
         // ]);
         $query->joinWith(['wo.mo.scGreige.sc.cust', 'wo.mo.scGreige.sc.marketing', 'inspecting', 'inspectingMklbj', 'opnamePcs']);
+        // Only look up the receipt MO when the stored article is blank.
+        $article = new Expression("CASE
+            WHEN NULLIF(TRIM(trn_gudang_jadi.article), '') IS NOT NULL THEN trn_gudang_jadi.article
+            WHEN trn_gudang_jadi.trans_from IN ('MKL', 'INS2') THEN trn_mo.article
+            WHEN trn_gudang_jadi.trans_from = 'INS' OR trn_gudang_jadi.trans_from IS NULL THEN (
+                SELECT receipt_mo.article
+                FROM trn_inspecting receipt
+                JOIN trn_mo receipt_mo ON receipt_mo.id = receipt.mo_id
+                WHERE receipt.id = inspecting_item.inspecting_id
+                  AND (trn_gudang_jadi.trans_from = 'INS' OR receipt.no = trn_gudang_jadi.source_ref)
+            )
+        END");
+        $query->select(['trn_gudang_jadi.*', 'displayArticle' => $article]);
             // ->leftJoin('inspecting_item', 'trn_gudang_jadi.id_from = inspecting_item.id')
             // ->leftJoin('inspecting_mkl_bj_items', 'trn_gudang_jadi.id_from = inspecting_mkl_bj_items.id');
         // var_dump($query);
         // die;
 
-        // add conditions that should always apply here
-
         $dataProvider = new ActiveDataProvider([
             'query' => $query,
         ]);
 
+        $dataProvider->sort->attributes['article'] = [
+            'asc' => ['displayArticle' => SORT_ASC],
+            'desc' => ['displayArticle' => SORT_DESC],
+        ];
         $dataProvider->sort->attributes['dateRange'] = [
             'asc' => ['trn_gudang_jadi.date' => SORT_ASC],
             'desc' => ['trn_gudang_jadi.date' => SORT_DESC],
@@ -163,6 +179,7 @@ class TrnGudangJadiSearch extends TrnGudangJadi
             ->andFilterWhere(['ilike', 'trn_gudang_jadi.no', $this->no])
             ->andFilterWhere(['ilike', 'trn_gudang_jadi.note', $this->note])
             ->andFilterWhere(['ilike', 'trn_wo.no', $this->woNo])
+            ->andFilterWhere(['ilike', $article, $this->article])
             ->andFilterWhere(['ilike', 'user.full_name', $this->marketingName])
             ->andFilterWhere(['ilike', 'mst_customer.name', $this->customerName])
             ->andFilterWhere(['ilike', 'trn_sc.no', $this->scNo])

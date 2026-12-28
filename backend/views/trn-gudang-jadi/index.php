@@ -266,6 +266,10 @@ $beforeButtons .= ' ' . Html::a('<i class=" glyphicon glyphicon-plus-sign"></i> 
                 'value'=>'wo.no'
             ],
             [
+                'attribute' => 'article',
+                'value' => 'displayArticle',
+            ],
+            [
                 'contentOptions' => ['style' => 'white-space: nowrap;'],
                 'attribute'=>'greige_id',
                 'label' => 'Motif',

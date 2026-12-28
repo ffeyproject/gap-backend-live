@@ -245,6 +245,7 @@ class PenerimaanInspectingMklBjController extends Controller
                                 $modelStock = new TrnGudangJadi([
                                     'jenis_gudang' => $modelPenerimaan->jenis_gudang,
                                     'wo_id' => $model->wo_id,
+                                    'article' => $model->mo->article ?? null,
                                     'source' => TrnGudangJadi::SOURCE_PACKING,
                                     'source_ref' => $model->no,
                                     'unit' => $model->satuan,
