@@ -1987,104 +1987,94 @@ class ProcessingDyeingController extends Controller
         throw new ForbiddenHttpException('Not allowed');
     }
 
-    /**
-     * @param $id
-     * @return bool
-     * @throws ForbiddenHttpException
-     * @throws HttpException
-     * @throws MethodNotAllowedHttpException
-     * @throws NotFoundHttpException
-     */
     public function actionGantiWo($id)
     {
-        if(Yii::$app->request->isAjax){
-            Yii::$app->response->format = Response::FORMAT_JSON;
-
-            $model = $this->findModel($id);
-
-            if($model->status != $model::STATUS_DELIVERED){
-                throw new ForbiddenHttpException('Kartu proses tidak valid, tidak bisa diproses.');
-            }
-
-            $nomorWo = Yii::$app->request->post('data');
-            if(empty($nomorWo)){
-                throw new ForbiddenHttpException('Nomor WO kosong, tidak bisa diproses.');
-            }
-
-            $wo = TrnWo::findOne(['no'=>$nomorWo]);
-
-            if($wo === null){
-                throw new NotFoundHttpException('WO dengan nomor yang dimasukan tidak ditemukan.');
-            }
-
-            $oldWoNo = $model->wo ? $model->wo->no : '-';
-
-            $model->wo_id = $wo->id;
-            $model->wo_color_id = TrnWoColor::find()->select('id')->where(['wo_id'=>$wo->id])->asArray()->one()['id'];
-            $model->mo_id = $wo->mo_id;
-            $model->sc_id = $wo->sc_id;
-            $model->handling = $wo->handling->name;
-            $model->lebar_preset = $wo->handling->lebar_preset;
-            $model->lebar_finish = $wo->handling->lebar_finish;
-            $model->berat_finish = $wo->handling->berat_finish;
-            $model->t_density_lusi = $wo->handling->densiti_lusi;
-            $model->t_density_pakan = $wo->handling->densiti_pakan;
-            $model->save(false, ['wo_id','wo_color_id', 'mo_id', 'sc_id', 'handling', 'lebar_preset', 'lebar_finish', 'berat_finish', 't_density_lusi', 't_density_pakan']);
-
-            $this->logKartuDyeing(
-                'ganti_wo',
-                $model->id,
-                "Mengubah WO dari '{$oldWoNo}' menjadi '{$wo->no}'"
-            );
-
-            return true;
-        }
-
-        throw new MethodNotAllowedHttpException('Method not allowed.');
+        return $this->changeCardOrder($id, 'ganti_wo');
     }
 
-    /**
-     * @param $id
-     * @return bool
-     * @throws ForbiddenHttpException
-     * @throws HttpException
-     * @throws MethodNotAllowedHttpException
-     * @throws NotFoundHttpException
-     */
     public function actionGantiWarna($id)
     {
-        if(Yii::$app->request->isAjax){
-            Yii::$app->response->format = Response::FORMAT_JSON;
+        return $this->changeCardOrder($id, 'ganti_warna');
+    }
 
-            $model = $this->findModel($id);
-
-            if($model->status != $model::STATUS_DELIVERED){
-                throw new ForbiddenHttpException('Kartu proses tidak valid, tidak bisa diproses.');
-            }
-
-            $post = Yii::$app->request->post('data');
-            if(empty($post)){
-                throw new ForbiddenHttpException('Keterangan kosong, tidak bisa diproses.');
-            }
-
-            $oldColor = ($model->woColor && $model->woColor->moColor) ? $model->woColor->moColor->color : '-';
-
-            $model->wo_color_id = $post;
-            $model->save(false, ['wo_color_id']);
-
-            $newWoColor = TrnWoColor::findOne($post);
-            $newColor = ($newWoColor && $newWoColor->moColor) ? $newWoColor->moColor->color : '-';
-
-            $this->logKartuDyeing(
-                'ganti_warna',
-                $model->id,
-                "Mengubah Warna dari '{$oldColor}' menjadi '{$newColor}'"
-            );
-
-            return true;
+    private function changeCardOrder($id, $action)
+    {
+        $request = Yii::$app->request;
+        if (!$request->isAjax || !$request->isPost) {
+            throw new MethodNotAllowedHttpException('Gunakan POST melalui AJAX.');
+        }
+        Yii::$app->response->format = Response::FORMAT_JSON;
+        $changeWo = $action === 'ganti_wo';
+        $woId = $request->post('wo_id');
+        $colorId = $request->post($changeWo ? 'wo_color_id' : 'data');
+        $validateId = static function ($id) {
+            return filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        };
+        if (($changeWo && !$validateId($woId)) || !$validateId($colorId)) {
+            throw new HttpException(422, 'Pilih WO dan warna yang tersedia.');
         }
 
-        throw new MethodNotAllowedHttpException('Method not allowed.');
+        return Yii::$app->db->transaction(function () use ($id, $action, $changeWo, $woId, $colorId) {
+            // Lock before reading the previous values for the audit log.
+            $card = TrnKartuProsesDyeing::findBySql(
+                'SELECT * FROM {{%trn_kartu_proses_dyeing}} WHERE id = :id FOR UPDATE',
+                [':id' => $id]
+            )->one();
+            if (!$card) {
+                throw new NotFoundHttpException('Kartu proses tidak ditemukan.');
+            }
+            if (!$card->canChangeWoOrColor()) {
+                throw new ForbiddenHttpException('Status kartu tidak mengizinkan perubahan WO atau warna.');
+            }
+
+            $oldWo = $card->wo->no ?? '-';
+            $oldColor = $card->woColor->moColor->color ?? '-';
+            $oldColorId = $card->wo_color_id;
+            $wo = $card->wo;
+            if ($changeWo) {
+                $wo = TrnWo::findOne(['id' => $woId]);
+                if (!$wo || trim((string)$wo->no) === '') {
+                    throw new NotFoundHttpException('Nomor WO tidak ditemukan.');
+                }
+                if ($card->wo_id == $wo->id) {
+                    throw new HttpException(422, 'Pilih WO lain atau gunakan Ganti Warna untuk WO saat ini.');
+                }
+                $handling = $wo->handling;
+                if (!$handling) {
+                    throw new HttpException(422, 'Data handling WO tujuan belum tersedia.');
+                }
+                $card->wo_id = $wo->id;
+                $card->mo_id = $wo->mo_id;
+                $card->sc_id = $wo->sc_id;
+                $card->handling = $handling->name;
+                $card->lebar_preset = $handling->lebar_preset;
+                $card->lebar_finish = $handling->lebar_finish;
+                $card->berat_finish = $handling->berat_finish;
+                $card->t_density_lusi = $handling->densiti_lusi;
+                $card->t_density_pakan = $handling->densiti_pakan;
+            }
+
+            $color = TrnWoColor::findOne(['id' => $colorId, 'wo_id' => $card->wo_id]);
+            $newColor = $color->moColor->color ?? '';
+            if (trim($newColor) === '') {
+                throw new HttpException(422, 'Warna tidak tersedia untuk WO ini.');
+            }
+            if ($action === 'ganti_warna' && $oldColorId == $color->id) {
+                return true;
+            }
+            $card->wo_color_id = $color->id;
+            if (!$card->save(false, array_keys($card->getDirtyAttributes()))) {
+                throw new HttpException(500, 'Perubahan kartu gagal disimpan.');
+            }
+
+            $status = $card::statusOptions()[$card->status];
+            $this->logKartuDyeing(
+                $action,
+                $card->id,
+                "Status {$status}. WO {$oldWo} → {$wo->no}. Warna {$oldColor} (ID {$oldColorId}) → {$newColor} (ID {$color->id})."
+            );
+            return true;
+        });
     }
 
     /**

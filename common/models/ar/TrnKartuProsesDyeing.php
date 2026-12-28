@@ -566,6 +566,11 @@ class TrnKartuProsesDyeing extends \yii\db\ActiveRecord
     }
 
 
+    public function canChangeWoOrColor()
+    {
+        return in_array((int)$this->status, [self::STATUS_DELIVERED, self::STATUS_TERIMA_GUDANG_JADI], true);
+    }
+
     public function getActionLogs()
     {
         return $this->hasMany(ActionLogKartuDyeing::class, ['kartu_proses_id' => 'id'])

@@ -20,6 +20,7 @@ $this->params['breadcrumbs'][] = $this->title;
 echo Dialog::widget(['overrideYiiConfirm' => true]);
 
 $formatter = Yii::$app->formatter;
+$canChangeWo = $model->canChangeWoOrColor() && \mdm\admin\components\Helper::checkRoute('ganti-wo');
 ?>
 <div class="kartu-proses-dyeing-view">
     <p>
@@ -116,18 +117,28 @@ $formatter = Yii::$app->formatter;
                     ],
                 ]) ?>
 
-            <?=Html::a('Ganti WO', ['ganti-wo', 'id' => $model->id], [
+        <?php endif; ?>
+
+        <?php if ($canChangeWo): ?>
+            <?=Html::button('Ganti WO', [
                     'class' => 'btn btn-warning',
-                    'onclick' => 'gantiWo(event);',
+                    'data-toggle' => 'modal',
+                    'data-target' => '#change-wo-modal',
                     'title' => 'Ganti WO Kartu Proses: '.$model->id
                 ]);?>
 
+        <?php endif; ?>
+
+        <?php if ($model->canChangeWoOrColor() && \mdm\admin\components\Helper::checkRoute('ganti-warna')): ?>
             <?=Html::a('Ganti Warna', ['ganti-warna', 'id' => $model->id], [
                     'class' => 'btn btn-info',
                     'onclick' => 'gantiWarna(event);',
                     'title' => 'Ganti Warna Kartu Proses: '.$model->id
                 ]);?>
 
+        <?php endif; ?>
+
+        <?php if ($model->status == $model::STATUS_DELIVERED): ?>
             <?=Html::a('Split Kartu', ['split', 'id' => $model->id], [
                     'class' => 'btn bg-purple',
                     'title' => 'Split Kartu Proses: '.$model->id
@@ -196,6 +207,38 @@ $formatter = Yii::$app->formatter;
 
     <?php echo $this->render('child/history', ['model' => $model]);?>
 </div>
+
+<?php if ($canChangeWo): ?>
+    <?php
+    \kartik\select2\Select2Asset::register($this);
+    \yii\bootstrap\Modal::begin([
+        'id' => 'change-wo-modal',
+        'header' => '<h4>Ganti WO dan Warna</h4>',
+    ]);
+    ?>
+    <?= Html::beginForm(['ganti-wo', 'id' => $model->id], 'post', [
+        'id' => 'change-wo-form',
+        'data-wo-url' => Url::to(['/ajax/lookup-wo-only-by-no']),
+        'data-color-url' => Url::to(['/ajax/lookup-wo-color']),
+        'data-current-wo' => $model->wo_id,
+    ]) ?>
+    <p>WO saat ini <strong><?= Html::encode($model->wo->no) ?></strong></p>
+    <div class="form-group">
+        <label for="target-wo">Nomor WO tujuan</label>
+        <select id="target-wo" name="wo_id"></select>
+    </div>
+    <div class="form-group">
+        <label for="target-color">Warna WO tujuan</label>
+        <select id="target-color" name="wo_color_id" disabled></select>
+        <p class="help-block" role="status"></p>
+    </div>
+    <div class="text-right">
+        <button type="button" class="btn btn-default" data-dismiss="modal">Batal</button>
+        <button type="submit" class="btn btn-primary" disabled>Simpan</button>
+    </div>
+    <?= Html::endForm() ?>
+    <?php \yii\bootstrap\Modal::end(); ?>
+<?php endif; ?>
 
 <?php
 echo AjaxModal::widget([

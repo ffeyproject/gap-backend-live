@@ -255,91 +255,86 @@ function gantiWarna(event){
     });
 }
 
-function gantiWo(event){
-    event.preventDefault();
-    var button = $(event.currentTarget);
-    var href = button.attr('href');
+$(function () {
+    var form = $('#change-wo-form');
+    if (!form.length) return;
 
-    $.confirm({
-        title: 'Konfirmasi!',
-        content: '' +
-            '<form action="" class="formName">' +
-            '<div class="form-group">' +
-            '<label for="InputNoWo">Masukan Nomor WO:</label>' +
-            '<input type="text" class="form-control" id="InputNoWo">' +
-            '</div>' +
-            '</form>'
-        ,
-        buttons: {
-            submit: {
-                text: 'Submit',
-                btnClass : 'btn-blue',
-                action: function(){
-                    var ctn = this.$content.find('#InputNoWo').val();
-                    if(!ctn){
-                        $.alert('Harap isi nomor WO!!');
-                        return false;
-                    }
+    var modal = $('#change-wo-modal');
+    var wo = form.find('#target-wo');
+    var color = form.find('#target-color');
+    var submit = form.find(':submit');
+    var message = form.find('.help-block');
+    var pendingColors;
+    var saving = false;
 
-                    $.ajax({
-                        method: 'POST',
-                        beforeSend: function (jqXHR, settings) {
-                            $.blockUI({
-                                message: '<h1>Processing</h1>',
-                                css: { border: '3px solid #a00' }
-                            });
-                        },
-                        data:{data:ctn},
-                        url: href,
-                        error: function(jqXHR, textStatus, errorThrown ){
-                            var errorObj;
-                            try {
-                                errorObj = jQuery.parseJSON(jqXHR.responseText);
-                                if(typeof errorObj !='object'){
-                                    errorObj = {name:"Error", message:jqXHR.responseText};
-                                }
-                            } catch (e) {
-                                errorObj = {name:"Error", message:jqXHR.responseText};
-                            }
-
-                            $.unblockUI();
-
-                            $.alert({
-                                title: errorObj.name,
-                                content: errorObj.message
-                            });
-                        },
-                        success: function(data){
-                            $.unblockUI();
-
-                            //console.log(data);
-
-                            $.alert({
-                                title: "Berhasil",
-                                content: "WO Berhasil diganti",
-                                buttons: {
-                                    ok: function () {
-                                        window.location.reload();
-                                    }
-                                }
-                            });
-                        }
-                    });
-                }
-            },
-            batal: function () {}
-        },
-        onContentReady: function(){
-            // bind to events
-            var jc = this;
-            this.$content.find('form').on('submit', function (e) {
-                // if the user submits the form by pressing enter in the field.
-                e.preventDefault();
-                jc.formSubmit.trigger('click'); // reference the button and click it
-            });
+    wo.select2({
+        width: '100%',
+        dropdownParent: modal,
+        placeholder: 'Ketik nomor WO',
+        minimumInputLength: 2,
+        ajax: {
+            url: form.data('wo-url'),
+            delay: 250,
+            data: function (params) { return {q: params.term}; },
+            processResults: function (data) {
+                return {results: data.results.filter(function (item) {
+                    return item.text && String(item.id) !== String(form.data('current-wo'));
+                })};
+            }
         }
     });
-}
+    color.select2({width: '100%', dropdownParent: modal, placeholder: 'Pilih warna'});
+
+    wo.on('change', function () {
+        if (pendingColors) pendingColors.abort();
+        color.empty().prop('disabled', true).trigger('change');
+        message.text('');
+        var woId = wo.val();
+        if (!woId) return;
+
+        message.text('Memuat warna…');
+        pendingColors = $.post(form.data('color-url'), {data: woId})
+            .done(function (rows) {
+                if (wo.val() !== woId) return;
+                color.append(new Option('', ''));
+                rows.forEach(function (row) {
+                    var name = row.moColor && row.moColor.color;
+                    if (name && name.trim()) color.append(new Option(name, row.id));
+                });
+                var count = color.find('option').length - 1;
+                message.text(count ? '' : 'WO ini belum memiliki warna.');
+                color.prop('disabled', !count).val(count === 1 ? color.find('option:last').val() : '').trigger('change');
+            })
+            .fail(function (xhr, status) {
+                if (status !== 'abort') message.text('Gagal memuat warna. Pilih ulang WO.');
+            });
+    });
+
+    color.on('change', function () {
+        submit.prop('disabled', saving || !wo.val() || !color.val());
+    });
+    modal.on('hidden.bs.modal', function () {
+        wo.val(null).trigger('change');
+    });
+    modal.on('hide.bs.modal', function (event) {
+        if (saving) event.preventDefault();
+    });
+    form.on('submit', function (event) {
+        event.preventDefault();
+        if (saving || !wo.val() || !color.val()) return;
+        var data = form.serialize();
+        saving = true;
+        wo.add(color).add(submit).prop('disabled', true);
+        message.text('Menyimpan perubahan…');
+        $.post(form.attr('action'), data)
+            .done(function () { window.location.reload(); })
+            .fail(function (xhr) {
+                saving = false;
+                wo.add(color).add(submit).prop('disabled', false);
+                message.text((xhr.responseJSON && xhr.responseJSON.message) || 'Perubahan gagal disimpan.');
+            });
+    });
+});
 
 function gantiKePfp(event, label){
     event.preventDefault();
