@@ -10,6 +10,10 @@ $(function () {
         bell.toggle(count > 0);
     }
 
+    function noticeTitle(item) {
+        return item.stage === 'ready_to_ship' ? 'Barang Siap Kirim Gudang Jadi' : 'Inspeksi selesai';
+    }
+
     function openInspection(item) {
         const details = $('<div>');
         const time = new Date(item.created_at * 1000).toLocaleString('id-ID');
@@ -39,7 +43,7 @@ $(function () {
         $('<small>').text(time).appendTo(details);
 
         $.alert({
-            title: 'Inspeksi selesai',
+            title: noticeTitle(item),
             columnClass: 'col-md-6 col-md-offset-3 col-xs-12',
             content: details.html(),
             buttons: {ok: {text: 'Tutup'}},
@@ -74,8 +78,10 @@ $(function () {
                 data.inspections.forEach(function (item) {
                     const row = $('<li>').attr('data-notice', item.id).appendTo(menu);
                     const link = $('<a href="#">').css('white-space', 'normal').appendTo(row);
+                    $('<div>').addClass(item.stage === 'ready_to_ship' ? 'text-success' : 'text-primary')
+                        .text(noticeTitle(item)).appendTo(link);
                     $('<strong>').text('WO ' + item.wo).appendTo(link);
-                    $('<div>').text(item.color || 'Inspeksi selesai').appendTo(link);
+                    $('<div>').text(item.color || '—').appendTo(link);
                     $('<div>').text('No. NK: ' + (item.nk || '—') + ' · Batch: ' + (item.lot || '—')).appendTo(link);
                     link.on('click', function (event) {
                         event.preventDefault();

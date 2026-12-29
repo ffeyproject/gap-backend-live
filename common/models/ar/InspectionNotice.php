@@ -7,13 +7,16 @@ use yii\db\Query;
 
 class InspectionNotice
 {
+    const INSPECTED = 'inspected';
+    const READY_TO_SHIP = 'ready_to_ship';
+
     public static function isMarketing($userId)
     {
         return $userId && isset(Yii::$app->authManager->getRolesByUser($userId)['Marketing']);
     }
 
     /** @param TrnInspecting|InspectingMklBj $document */
-    public static function record($document)
+    public static function record($document, $stage = self::INSPECTED)
     {
         $recipient = $document->wo->marketing_id ?? null;
         if (!self::isMarketing($recipient)) {
@@ -22,6 +25,7 @@ class InspectionNotice
         $mkl = $document instanceof InspectingMklBj;
         Yii::$app->db->createCommand()->upsert('inspection_notice', [
             'source' => $mkl ? 'MKL' : 'INS',
+            'stage' => $stage,
             'inspection_id' => $document->id,
             'wo_id' => $document->wo_id,
             'marketing_id' => $recipient,
@@ -77,7 +81,7 @@ class InspectionNotice
             ->leftJoin(['dye' => 'trn_kartu_proses_dyeing'], 'dye.id = ins.kartu_process_dyeing_id')
             ->leftJoin(['print' => 'trn_kartu_proses_printing'], 'print.id = ins.kartu_process_printing_id')
             ->where(['n.marketing_id' => $userId, 'n.read_at' => null])
-            ->select(['n.id', 'wo' => 'wo.no', 'n.color', 'n.lot', 'n.source', 'n.created_at'])
+            ->select(['n.id', 'wo' => 'wo.no', 'n.color', 'n.lot', 'n.source', 'n.stage', 'n.created_at'])
             ->addSelect(['nk' => new \yii\db\Expression("COALESCE(NULLIF(dye.nomor_kartu, ''), NULLIF(print.nomor_kartu, ''), dye.no, print.no)")])
             ->orderBy(['n.id' => SORT_DESC]);
     }

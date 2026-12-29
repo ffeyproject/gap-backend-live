@@ -1098,7 +1098,8 @@ class TrnInspectingController extends Controller
             $newStatus = ($postedItemsCount == $totalItemsCount) ? $model::STATUS_APPROVED : $model::STATUS_APPROVED_PARTIAL;
 
             $flag = true;
-            if ($model->status != $newStatus) {
+            $statusChanged = $model->status != $newStatus;
+            if ($statusChanged) {
                 if ($model->status == $model::STATUS_DRAFT) {
                     $model->setNomor();
                 }
@@ -1156,6 +1157,9 @@ class TrnInspectingController extends Controller
             // }
 
             if ($flag) {
+                if ($statusChanged && $newStatus == TrnInspecting::STATUS_APPROVED && $postedItemsCount > 0) {
+                    \common\models\ar\InspectionNotice::record($model, \common\models\ar\InspectionNotice::READY_TO_SHIP);
+                }
                 Yii::$app->session->setFlash('success', 'Posting berhasil.');
                 $transaction->commit();
             }

@@ -97,7 +97,7 @@ use yii\helpers\Url;
         <span class="label label-warning NotifCount">0</span>
     </a>
     <ul class="dropdown-menu">
-        <li class="header">Inspeksi selesai · <span class="NotifCount">0</span> belum dibaca</li>
+        <li class="header">Notifikasi WO · <span class="NotifCount">0</span> belum dibaca</li>
         <li>
             <ul class="menu">
                 <!--
