@@ -33,31 +33,25 @@ $canUseAction = static function ($action) {
     $user = Yii::$app->user;
     return $user->can('/*') || $user->can('/stok-opname-gudang-jadi/' . $action);
 };
-$canMove = $canUseAction('move-location');
-$canDeleteBatch = $canUseAction('delete-batch');
 $canSyncColor = $canUseAction('sync-color');
 
 if (Helper::checkRoute('index')) {
     $panelButtons[] = Html::a('<i class="glyphicon glyphicon-refresh"></i> Refresh', ['index'], ['class' => 'btn btn-default']);
 }
 
-if ($canMove) {
-    $panelButtons[] = Html::button('<i class="fa fa-arrows"></i> Move Location <span class="badge bg-green" id="badge-move-count" style="display: none; margin-left: 5px;">0</span>', [
-        'class' => 'btn btn-warning',
-        'id' => 'btn-move-location',
-        'onclick' => 'openModalMoveLocation(event);',
-        'title' => 'Pindahkan lokasi untuk item yang dipilih'
-    ]);
-}
+$panelButtons[] = Html::button('<i class="fa fa-arrows"></i> Move Location <span class="badge bg-green" id="badge-move-count" style="display: none; margin-left: 5px;">0</span>', [
+    'class' => 'btn btn-warning',
+    'id' => 'btn-move-location',
+    'onclick' => 'openModalMoveLocation(event);',
+    'title' => 'Pindahkan lokasi untuk item yang dipilih'
+]);
 
-if ($canDeleteBatch) {
-    $panelButtons[] = Html::button('<i class="fa fa-trash"></i> Hapus Terpilih <span class="badge bg-red" id="badge-delete-count" style="display: none; margin-left: 5px;">0</span>', [
-        'class' => 'btn btn-danger',
-        'id' => 'btn-delete-batch',
-        'onclick' => 'submitDeleteBatch(event);',
-        'title' => 'Hapus item terpilih yang berstatus Stock'
-    ]);
-}
+$panelButtons[] = Html::button('<i class="fa fa-trash"></i> Hapus Terpilih <span class="badge bg-red" id="badge-delete-count" style="display: none; margin-left: 5px;">0</span>', [
+    'class' => 'btn btn-danger',
+    'id' => 'btn-delete-batch',
+    'onclick' => 'submitDeleteBatch(event);',
+    'title' => 'Hapus item terpilih yang berstatus Stock'
+]);
 
 if ($canSyncColor) {
     $panelButtons[] = Html::button('<i class="fa fa-paint-brush"></i> Sync Color / Warna <span class="badge bg-purple" id="badge-color-count" style="display: none; margin-left: 5px;">0</span>', [
@@ -98,12 +92,10 @@ if ($canUseAction('rekap')) {
 
 $gridColumns = [];
 
-if ($canMove || $canDeleteBatch || $canSyncColor) {
-    $gridColumns[] = [
-        'class' => 'kartik\grid\CheckboxColumn',
-        'headerOptions' => ['class' => 'kartik-sheet-style'],
-    ];
-}
+$gridColumns[] = [
+    'class' => 'kartik\grid\CheckboxColumn',
+    'headerOptions' => ['class' => 'kartik-sheet-style'],
+];
 
 $gridColumns[] = ['class' => 'kartik\grid\SerialColumn'];
 
@@ -684,7 +676,6 @@ $gridColumns[] = [
     ]); ?>
 </div>
 
-<?php if ($canMove): ?>
 <!-- Modal Move Location -->
 <div class="modal fade" id="modal-move-location" tabindex="-1" role="dialog" aria-labelledby="modalMoveLocationLabel">
     <div class="modal-dialog" role="document">
@@ -714,7 +705,6 @@ $gridColumns[] = [
         </div>
     </div>
 </div>
-<?php endif; ?>
 
 <?php
 $moveLocationUrl = Url::to(['move-location']);
