@@ -25,6 +25,7 @@ use common\models\ar\TrnKirimBuyerHeader;
 use common\models\ar\TrnKirimMakloon;
 use common\models\ar\TrnMo;
 use common\models\ar\TrnNotif;
+use common\models\ar\InspectionNotice;
 use common\models\ar\TrnOrderCelup;
 use common\models\ar\TrnOrderPfp;
 use common\models\ar\TrnPfpKeluar;
@@ -771,13 +772,32 @@ class AjaxController extends Controller
      * @throws ForbiddenHttpException
      * @throws \yii\db\Exception
      */
-    public function actionGetNotif($userId){
+    public function actionGetNotif(){
+        $userId = Yii::$app->user->id;
+        if (!$userId) {
+            throw new ForbiddenHttpException();
+        }
+        Yii::$app->response->headers->set('Cache-Control', 'no-store');
+        Yii::$app->session->close();
         $result = [
+            'inspections' => InspectionNotice::isMarketing($userId) ? InspectionNotice::unread($userId)->all() : [],
             'notif' => [],
             'msg' => [],
             'task' => [],
         ];
         Yii::$app->response->format = Response::FORMAT_JSON;
+
+        if (Yii::$app->request->isPost && (int)Yii::$app->request->post('chatAccount') === (int)$userId) {
+            $result['chatUnread'] = (int)Yii::$app->db->createCommand(<<<'SQL'
+WITH heartbeat AS (
+    INSERT INTO chat_presence (user_id, seen_at) VALUES (:me, :now)
+    ON CONFLICT (user_id) DO UPDATE SET seen_at = EXCLUDED.seen_at
+    WHERE chat_presence.seen_at <= EXCLUDED.seen_at - 15
+)
+SELECT COUNT(*) FROM chat_message WHERE recipient_id = :me AND read_at IS NULL
+SQL
+                , [':me' => $userId, ':now' => time()])->queryScalar();
+        }
 
         /* @var $datas TrnNotif[]*/
         $datas = TrnNotif::find()->where(['user_id'=>$userId, 'read'=>false])->asArray()->all();
@@ -796,6 +816,35 @@ class AjaxController extends Controller
         }
 
         return $result;
+    }
+
+    public function actionInspectionDetail($id)
+    {
+        Yii::$app->response->format = Response::FORMAT_JSON;
+        Yii::$app->response->headers->set('Cache-Control', 'no-store');
+        $userId = Yii::$app->user->id;
+        if (!InspectionNotice::isMarketing($userId)) {
+            throw new ForbiddenHttpException();
+        }
+        $detail = InspectionNotice::details($userId, (int)$id);
+        if (!$detail) {
+            throw new NotFoundHttpException('Detail inspeksi tidak tersedia.');
+        }
+        return $detail;
+    }
+
+    public function actionReadInspection()
+    {
+        Yii::$app->response->format = Response::FORMAT_JSON;
+        $userId = Yii::$app->user->id;
+        $id = filter_var(Yii::$app->request->post('id'), FILTER_VALIDATE_INT);
+        if (!Yii::$app->request->isPost || !$id || !InspectionNotice::isMarketing($userId)) {
+            throw new ForbiddenHttpException();
+        }
+        $owned = InspectionNotice::unread($userId)->select('n.id')->andWhere(['n.id' => $id]);
+        Yii::$app->db->createCommand()->update('inspection_notice', ['read_at' => time()],
+            ['and', ['id' => $owned], ['read_at' => null]])->execute();
+        return ['success' => true];
     }
 
     /**

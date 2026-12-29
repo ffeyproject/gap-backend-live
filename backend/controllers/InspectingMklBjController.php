@@ -861,6 +861,9 @@ class InspectingMklBjController extends Controller
                 }
             }
 
+            if ($newStatus == $model::STATUS_POSTED && $postedItemsCount > 0) {
+                \common\models\ar\InspectionNotice::record($model);
+            }
             $transaction->commit();
             Yii::$app->session->setFlash('success', 'Posting berhasil.');
         } catch (\Throwable $t) {

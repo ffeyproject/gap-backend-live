@@ -310,6 +310,9 @@ class TrnInspectingController extends Controller
                                 }
                             }
 
+                            if ($flag && $getItemBasedOnInspectingId) {
+                                \common\models\ar\InspectionNotice::record($modelInspecting);
+                            }
                             // commit transaksi jika semua berhasil
                             $transaction->commit();
                             Yii::$app->session->setFlash('success', 'Data berhasil disimpan dan status diperbarui.');

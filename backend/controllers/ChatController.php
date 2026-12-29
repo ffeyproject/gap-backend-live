@@ -52,13 +52,17 @@ class ChatController extends Controller
     {
         $me = (int)Yii::$app->user->id;
         $peer = $this->peerId();
+        Yii::$app->session->close();
         $db = Yii::$app->db;
         $now = time();
-        $db->createCommand('INSERT INTO chat_presence (user_id, seen_at) VALUES (:me, :now)
-            ON CONFLICT (user_id) DO UPDATE SET seen_at = EXCLUDED.seen_at
-            WHERE chat_presence.seen_at <= EXCLUDED.seen_at - 12', [':me' => $me, ':now' => $now])->execute();
+        if (!Yii::$app->request->post('incremental')) {
+            $db->createCommand('INSERT INTO chat_presence (user_id, seen_at) VALUES (:me, :now)
+                ON CONFLICT (user_id) DO UPDATE SET seen_at = EXCLUDED.seen_at
+                WHERE chat_presence.seen_at <= EXCLUDED.seen_at - 12', [':me' => $me, ':now' => $now])->execute();
+        }
 
         $before = (int)Yii::$app->request->post('before');
+        $after = (int)Yii::$app->request->post('after');
         $read = (int)Yii::$app->request->post('read');
         $messages = [];
         if ($peer) {
@@ -72,13 +76,41 @@ class ChatController extends Controller
                     ['sender_id' => $peer, 'recipient_id' => $me]]);
             if ($before > 0) {
                 $query->andWhere(['<', 'id', $before]);
+            } elseif ($after > 0) {
+                $query->andWhere(['>', 'id', $after]);
             }
-            $messages = $query->orderBy(['id' => SORT_DESC])->limit(self::PAGE_SIZE)->all();
+            $ascending = $after > 0 && !$before;
+            $messages = $query->orderBy(['id' => $ascending ? SORT_ASC : SORT_DESC])->limit(self::PAGE_SIZE)->all();
+            if (!$ascending) {
+                $messages = array_reverse($messages);
+            }
+        }
+
+        if ($peer && Yii::$app->request->post('incremental')) {
+            $contact = (new Query())->from(['u' => User::tableName()])
+                ->leftJoin(['p' => 'chat_presence'], 'p.user_id = u.id')
+                ->select(['u.id', 'u.full_name', 'u.username', 'p.seen_at'])
+                ->where(['u.id' => $peer, 'u.status' => User::STATUS_ACTIVE])->one();
+            $result = [
+                'messages' => $messages,
+                'more' => count($messages) === self::PAGE_SIZE,
+                'contacts' => $contact ? [[
+                    'id' => $peer,
+                    'name' => trim((string)$contact['full_name']) ?: $contact['username'],
+                    'online' => $contact['seen_at'] >= $now - self::ONLINE_SECONDS,
+                ]] : [],
+            ];
+            if (Yii::$app->request->post('pending')) {
+                $result['readThrough'] = (int)(new Query())->from('chat_message')
+                    ->where(['sender_id' => $me, 'recipient_id' => $peer])
+                    ->andWhere(['not', ['read_at' => null]])->max('id');
+            }
+            return $result;
         }
 
         $unread = (new Query())->from('chat_message')->where(['recipient_id' => $me, 'read_at' => null])
             ->groupBy('sender_id')->select(['total' => 'COUNT(*)', 'sender_id'])->indexBy('sender_id')->column();
-        $result = ['unread' => array_sum($unread), 'messages' => array_reverse($messages),
+        $result = ['unread' => array_sum($unread), 'messages' => $messages,
             'more' => count($messages) === self::PAGE_SIZE];
         if (Yii::$app->request->post('open')) {
             $contacts = $db->createCommand(<<<'SQL'

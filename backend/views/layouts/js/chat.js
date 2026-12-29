@@ -19,6 +19,7 @@
     let timer;
     let request;
     let read = 0;
+    let acknowledged = 0;
     let sending = false;
     let retry;
 
@@ -77,6 +78,13 @@
         const merged = new Map(messages.map(item => [item.id, item]));
         data.messages.forEach(item => merged.set(item.id, item));
         const rows = Array.from(merged.values()).sort((a, b) => a.id - b.id);
+        if (data.readThrough) {
+            rows.forEach((item, index) => {
+                if (item.id <= data.readThrough && Number(item.sender_id) !== peer && !item.read_at) {
+                    rows[index] = Object.assign({}, item, {read_at: true});
+                }
+            });
+        }
         if (previous || !messages.length) older.hidden = !data.more;
         if (messages.length && JSON.stringify(rows) === JSON.stringify(messages)) return;
         messages = rows;
@@ -101,26 +109,36 @@
     function sync(previous = false) {
         if (request) request.abort();
         clearTimeout(timer);
-        if (document.hidden) return;
-        const active = panel.hidden ? 0 : peer;
+        if (document.hidden || panel.hidden) return;
+        const active = peer;
         if (active && document.hasFocus() && messages.length &&
             scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 40) {
             read = messages[messages.length - 1].id;
         }
+        const markRead = active && read > acknowledged ? read : 0;
+        let delay = peer ? 3000 : 10000;
         request = post('sync', {
-            peer: active, open: panel.hidden ? 0 : 1, read: active ? read : 0,
+            peer: active, open: 1, incremental: 1, read: markRead,
+            pending: messages.some(item => Number(item.sender_id) !== peer && !item.read_at) ? 1 : 0,
+            after: !previous && messages.length ? messages[messages.length - 1].id : 0,
             before: previous && messages.length ? messages[0].id : 0
         }).done(data => {
-            find('.chat-launch b').hidden = !data.unread;
-            find('.chat-launch b').textContent = data.unread;
+            if (markRead) acknowledged = markRead;
+            if (data.unread !== undefined) {
+                find('.chat-launch b').hidden = !data.unread;
+                find('.chat-launch b').textContent = data.unread;
+            }
             if (data.contacts) {
                 contacts = data.contacts;
                 updateContacts();
             }
-            if (active) renderMessages(data, previous);
+            if (active && (previous || !messages.length || data.messages.length || data.readThrough > 0)) {
+                renderMessages(data, previous);
+            }
             if (!retry) notice('');
         }).fail((xhr, status) => {
             if (xhr.status === 401 || xhr.status === 403) {
+                delay = 0;
                 contacts = [];
                 messages = [];
                 drafts.clear();
@@ -130,11 +148,14 @@
                 input.disabled = send.disabled = true;
                 notice('Sesi berakhir. Muat ulang halaman untuk masuk kembali.');
             } else if (status !== 'abort') {
+                delay = 15000;
                 notice('Chat belum tersambung. Mencoba kembali…');
             }
         }).always(() => {
             request = null;
-            timer = setTimeout(() => sync(), panel.hidden ? 8000 : 2000);
+            if (delay && !panel.hidden && !document.hidden) {
+                timer = setTimeout(() => sync(), delay);
+            }
         });
     }
 
@@ -143,6 +164,7 @@
         peer = id;
         messages = [];
         read = 0;
+        acknowledged = 0;
         log.textContent = '';
         older.hidden = true;
         input.value = drafts.get(peer) || '';

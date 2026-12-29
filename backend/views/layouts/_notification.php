@@ -89,13 +89,15 @@ use yii\helpers\Url;
 </li>
 
 <!-- Notification: style can be found in dropdown.less -->
-<li class="dropdown notifications-menu">
+<li class="dropdown notifications-menu" id="inspection-bell" style="display:none"
+    data-detail-url="<?= \yii\helpers\Html::encode(Url::to(['/ajax/inspection-detail'])) ?>"
+    data-read-url="<?= \yii\helpers\Html::encode(Url::to(['/ajax/read-inspection'])) ?>">
     <a href="#" class="dropdown-toggle" data-toggle="dropdown">
         <i class="fa fa-bell-o"></i>
         <span class="label label-warning NotifCount">0</span>
     </a>
     <ul class="dropdown-menu">
-        <li class="header">You have <span class="NotifCount">0</span> notifications</li>
+        <li class="header">Inspeksi selesai · <span class="NotifCount">0</span> belum dibaca</li>
         <li>
             <ul class="menu">
                 <!--
@@ -212,7 +214,7 @@ use yii\helpers\Url;
 <!-- User Account: style can be found in dropdown.less -->
 
 <?php
-$checkUrl = Yii::$app->urlManager->createUrl(['/ajax/get-notif', 'userId'=>Yii::$app->user->id]);
+$checkUrl = Yii::$app->urlManager->createUrl(['/ajax/get-notif']);
 $jsStr = <<<JS
 var checkUrl = "{$checkUrl}";
 JS;
