@@ -48,6 +48,9 @@ $user = Yii::$app->user->identity;
 
     </div>
 
+    <?php if ($user): ?>
+        <?= $this->render('_chat', ['user' => $user]) ?>
+    <?php endif; ?>
     <?php $this->endBody() ?>
     </body>
     </html>
