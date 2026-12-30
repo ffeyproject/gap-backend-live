@@ -1046,6 +1046,10 @@ $moduleId = $controller->module->id;
                         'label' => 'Rekap Masuk & Keluar', 'icon' => 'circle', 'url' => ['/trn-gudang-jadi/rekap-masuk-keluar'],
                         'active' => $moduleId=='app-backend' && $controllerId == 'trn-gudang-jadi' && $actionId == 'rekap-masuk-keluar'
                     ],
+                    [
+                        'label' => 'Rekap Data per Lokasi', 'icon' => 'circle', 'url' => ['/trn-gudang-jadi/rekap-lokasi'],
+                        'active' => $moduleId=='app-backend' && $controllerId == 'trn-gudang-jadi' && $actionId == 'rekap-lokasi'
+                    ],
                 ],
             ],
 

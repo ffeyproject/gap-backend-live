@@ -64,11 +64,17 @@ $this->params['breadcrumbs'][] = $this->title;
                         ?>
                     </div>
                 </div>
-            <?php 
+            <?php
                 ActiveForm::end();
             ?>
         </div>
     </div>
+
+    <?php if (!empty($title) && $title !== '-'): ?>
+        <?= $this->render('@backend/views/trn-gudang-jadi/_shipment-check.php', [
+            'showSync'=>true, 'location'=>$title, 'check'=>\backend\models\search\PalletShipmentCheck::inspect($title),
+        ]) ?>
+    <?php endif ?>
 
     <?php
         echo '<div class="text-right"><p>Ukuran Font: <input type="number" id="SizeText" min="1" max="99" step="1" value="11"></p></div>';

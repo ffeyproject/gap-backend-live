@@ -19,15 +19,113 @@ use yii\web\NotAcceptableHttpException;
 use yii\web\NotFoundHttpException;
 use yii\filters\VerbFilter;
 use yii\web\Response;
+use backend\components\GudangJadiActionHistory;
 
 /**
  * TrnGudangJadiController implements the CRUD actions for TrnGudangJadi model.
  */
 class TrnGudangJadiController extends Controller
 {
-    /**
-     * {@inheritdoc}
-     */
+    public function actionRekapLokasi()
+    {
+        $request = Yii::$app->request;
+        $db = Yii::$app->db;
+        $locations = $db->createCommand("
+            SELECT locs_code AS code FROM trn_gudang_jadi
+            UNION SELECT move_locs_code_from FROM wms_move_location_mstr
+            UNION SELECT move_locs_code_to FROM wms_move_location_mstr
+            ORDER BY code
+        ")->queryColumn();
+        $locations = array_filter($locations, 'strlen');
+        $locations = ['' => 'Pilih lokasi', '__empty' => 'Tanpa lokasi'] + array_combine($locations, $locations);
+        $kinds = ['Stok masuk', 'Packing/Inspecting', 'Makloon proses', 'Makloon finish', 'Beli jadi', 'Retur masuk', 'Stok keluar', 'Pengiriman', 'Potong stok',
+            'Hasil potong', 'Pindah masuk', 'Pindah keluar', 'Pindah gudang', 'Mutasi ex finish', 'Mutasi processing'];
+        $kinds = ['' => 'Semua transaksi'] + array_combine($kinds, $kinds);
+        $filters = ['loc'=>'', 'start'=>date('Y-m-01'), 'end'=>date('Y-m-d'), 'wo'=>'', 'roll'=>'', 'kind'=>''];
+        foreach ($filters as $key => $default) {
+            $value = $request->get($key, $default);
+            $filters[$key] = is_string($value) ? trim($value) : $default;
+        }
+        $daily = $rows = [];
+        $detail = $request->get('detail', '');
+        $pages = null;
+        $error = null;
+        foreach (['start','end'] as $key) {
+            $date = \DateTime::createFromFormat('!Y-m-d', $filters[$key]);
+            if (!$date || $date->format('Y-m-d') !== $filters[$key]) {
+                $error = 'Tanggal tidak valid.';
+            }
+        }
+        if ($filters['start'] > $filters['end']) {
+            $error = 'Tanggal awal harus sebelum atau sama dengan tanggal akhir.';
+        }
+        if (!isset($locations[$filters['loc']], $kinds[$filters['kind']])) {
+            $error = 'Lokasi atau jenis transaksi tidak valid.';
+        }
+        if (!$error && $filters['loc'] !== '') {
+            $params = $filters;
+            $params['loc'] = $filters['loc'] === '__empty' ? '' : $filters['loc'];
+            $params['pattern'] = '%' . addcslashes($filters['wo'], '\\%_') . '%';
+            $sql = file_get_contents(Yii::getAlias('@backend/models/search/rekapLokasi.sql'));
+            unset($params['kind']);
+            // Collapse prior movements into one opening balance per unit.
+            $daily = $db->createCommand("
+                WITH history AS ($sql), by_kind AS (
+                    SELECT unit, day, kind, count(*) AS transactions,
+                        sum(greatest(delta,0)) AS masuk, sum(greatest(-delta,0)) AS keluar,
+                        sum(greatest(pcs,0)) AS masuk_pcs, sum(greatest(-pcs,0)) AS keluar_pcs,
+                        json_agg(json_build_object('id',id,'qty',-delta,'pcs',-pcs)
+                            ORDER BY id,delta) FILTER (WHERE delta < 0 OR pcs < 0) AS out_rolls
+                    FROM history WHERE day >= :start GROUP BY unit,day,kind
+                ), totals AS (
+                    SELECT unit, day, sum(transactions) AS transactions,
+                        sum(masuk) AS masuk, sum(keluar) AS keluar,
+                        sum(masuk_pcs) AS masuk_pcs, sum(keluar_pcs) AS keluar_pcs,
+                        json_agg(k ORDER BY masuk DESC, kind) AS breakdown
+                    FROM by_kind k GROUP BY unit,day
+                ), opening AS (
+                    SELECT unit, sum(CASE WHEN day < :start THEN delta ELSE 0 END) AS initial,
+                        sum(CASE WHEN day < :start THEN pcs ELSE 0 END) AS initial_pcs
+                    FROM history GROUP BY unit
+                ), calendar AS (
+                    SELECT o.unit, d::date AS day, initial, t.breakdown, coalesce(t.transactions,0) AS transactions,
+                        coalesce(t.masuk,0) AS masuk, coalesce(t.keluar,0) AS keluar,
+                        initial_pcs, coalesce(t.masuk_pcs,0) AS masuk_pcs, coalesce(t.keluar_pcs,0) AS keluar_pcs
+                    FROM opening o CROSS JOIN generate_series(
+                        CAST(:start AS timestamp), CAST(:end AS timestamp), interval '1 day') d
+                    LEFT JOIN totals t ON t.unit=o.unit AND t.day=d::date
+                ), balances AS (
+                    SELECT *, initial + sum(masuk-keluar) OVER (PARTITION BY unit ORDER BY day) AS closing,
+                        initial_pcs + sum(masuk_pcs-keluar_pcs) OVER (PARTITION BY unit ORDER BY day) AS closing_pcs
+                    FROM calendar
+                )
+                SELECT *, closing-masuk+keluar AS opening, closing_pcs-masuk_pcs+keluar_pcs AS opening_pcs FROM balances
+                ORDER BY unit,day", $params)->queryAll();
+
+            if ($daily && (in_array($detail, array_column($daily, 'day'), true) || $filters['kind'] !== '')) {
+                if (!in_array($detail, array_column($daily, 'day'), true)) {
+                    $detail = '';
+                }
+                $params['kind'] = $filters['kind'];
+                $sql .= " AND day >= :start AND (:kind='' OR kind=:kind)";
+                if ($detail !== '') {
+                    $params['start'] = $params['end'] = $detail;
+                    $unit = $request->get('detailUnit');
+                    if (is_string($unit) && ctype_digit($unit)) {
+                        $sql .= " AND r.unit = :detailUnit";
+                        $params['detailUnit'] = $unit;
+                    }
+                }
+                $count = $db->createCommand("SELECT count(*) FROM ($sql) report", $params)->queryScalar();
+                $pages = new \yii\data\Pagination(['totalCount'=>(int)$count, 'pageSize'=>50, 'route'=>'trn-gudang-jadi/rekap-lokasi']);
+                $rows = $db->createCommand($sql . " ORDER BY day DESC, id DESC, kind, ref, delta
+                    LIMIT {$pages->limit} OFFSET {$pages->offset}", $params)->queryAll();
+            }
+        }
+        return $this->render('rekap-lokasi', compact('locations','kinds','filters','daily','detail','pages','rows','error'));
+    }
+
+    /** {@inheritdoc} */
     public function behaviors()
     {
         return [
@@ -483,6 +581,7 @@ class TrnGudangJadiController extends Controller
                 $publishProgress();
             }
 
+            $history = new GudangJadiActionHistory();
             $transaction = Yii::$app->db->beginTransaction();
             try {
                 if ($year !== null) {
@@ -499,7 +598,7 @@ class TrnGudangJadiController extends Controller
                 $lastPublishedAt = microtime(true);
 
                 foreach ($ids as $stockId) {
-                    $model = TrnGudangJadi::findOne($stockId);
+                    $model = $history->lockStock($stockId);
                     if ($model !== null && ($model->status === TrnGudangJadi::STATUS_STOCK || $model->status === TrnGudangJadi::STATUS_SIAP_KIRIM)) {
                         $qtyYard = (float)$model->qty;
                         $unitOpts = \common\models\ar\MstGreigeGroup::unitOptions();
@@ -511,11 +610,13 @@ class TrnGudangJadiController extends Controller
                         } else {
                             $model->note = $formattedNote;
                         }
+                        $before = $model->status;
                         $model->status = TrnGudangJadi::STATUS_OUT;
                         $model->updated_at = time();
                         $model->updated_by = Yii::$app->user->id;
 
                         if ($model->save(false, ['status', 'note', 'updated_at', 'updated_by'])) {
+                            $history->record($model, $before);
                             $successCount++;
                         } elseif ($year !== null) {
                             throw new \RuntimeException('Gagal mengubah status stok ID ' . $stockId);
@@ -530,6 +631,7 @@ class TrnGudangJadiController extends Controller
                 }
 
                 if ($successCount > 0) {
+                    $history->save($byYear ? 'set-out-empty-inspecting' : 'set-stock-keluar', $note);
                     $transaction->commit();
                     $progress['updated'] = $successCount;
                     $progress['state'] = 'done';
@@ -560,6 +662,18 @@ class TrnGudangJadiController extends Controller
      */
     public function actionIndex()
     {
+        if (Yii::$app->request->get('history') === '1') {
+            $filters = ['stock'=>'', 'username'=>'', 'action'=>''];
+            foreach ($filters as $key=>$default) {
+                $value = Yii::$app->request->get($key);
+                $filters[$key] = is_string($value) ? trim($value) : '';
+            }
+            $query = GudangJadiActionHistory::search($filters);
+            $pages = new \yii\data\Pagination(['totalCount'=>$query->count(), 'pageSize'=>20]);
+            $rows = $query->limit($pages->limit)->offset($pages->offset)->all();
+            return $this->render('action-history', compact('rows', 'pages', 'filters'));
+        }
+
         $searchModel = new TrnGudangJadiSearch(['status'=>TrnGudangJadi::STATUS_STOCK]);
         $dataProvider = $searchModel->search(Yii::$app->request->queryParams);
         $dataProvider->sort->defaultOrder = ['id' => SORT_DESC];
@@ -585,24 +699,23 @@ class TrnGudangJadiController extends Controller
                 'updated_by' => Yii::$app->user->id,
             ]);
 
+            $history = new GudangJadiActionHistory();
             $transaction = Yii::$app->db->beginTransaction();
             try {
                 if(!$flag = $modelMutasi->save(false)){
-                    $transaction->rollBack();
                     throw new HttpException(500, 'Gagal, coba lagi. (1)');
                 }
 
                 foreach ($data['ids'] as $id) {
-                    $gdJadi = TrnGudangJadi::findOne($id);
-                    if($gdJadi !== null){
-                        if($gdJadi->status === $gdJadi::STATUS_STOCK){
-                            $gdJadi->status = $gdJadi::STATUS_MUTASI_EF;
-                            if(!$flag = $gdJadi->save(false, ['status'])){
-                                $transaction->rollBack();
-                                throw new HttpException(500, 'Gagal, coba lagi. (2)');
-                            }
-                        }
+                    $gdJadi = $history->lockStock($id);
+                    if (!$gdJadi || $gdJadi->status !== TrnGudangJadi::STATUS_STOCK) {
+                        throw new HttpException(409, 'Hanya item berstatus Stock yang bisa dimutasi.');
                     }
+                    $gdJadi->status = TrnGudangJadi::STATUS_MUTASI_EF;
+                    if (!$gdJadi->save(false, ['status'])) {
+                        throw new HttpException(500, 'Gagal menyimpan mutasi.');
+                    }
+                    $history->record($gdJadi, TrnGudangJadi::STATUS_STOCK);
 
                     $modelItem = new MutasiExFinishAltItem([
                         'mutasi_id' => $modelMutasi->id,
@@ -611,17 +724,19 @@ class TrnGudangJadiController extends Controller
                         'qty' => $gdJadi->qty,
                     ]);
                     if(!$flag = $modelItem->save(false)){
-                        $transaction->rollBack();
                         throw new HttpException(500, 'Gagal, coba lagi. (3)');
                     }
                 }
 
                 if($flag){
+                    $history->save('mutasi-ex-finish', implode(' · ', array_filter([$data['ref'] ?? '', $data['pemohon'] ?? '', $data['note'] ?? ''])));
                     $transaction->commit();
                     return true;
                 }
             }catch (\Throwable $t){
-                $transaction->rollBack();
+                if ($transaction->isActive) {
+                    $transaction->rollBack();
+                }
                 throw $t;
             }
         }
@@ -660,11 +775,12 @@ class TrnGudangJadiController extends Controller
                 ]);
             }
 
+            $history = new GudangJadiActionHistory();
             $transaction = Yii::$app->db->beginTransaction();
             try {
                 $flag = true;
                 foreach ($data['ids'] as $id) {
-                    $gdJadi = TrnGudangJadi::findOne($id);
+                    $gdJadi = $history->lockStock($id);
                     if($gdJadi !== null){
                         if($gdJadi->status !== TrnGudangJadi::STATUS_STOCK){
                             Yii::$app->session->setFlash('error', 'Hanya item dengan status Stock yang bisa dimutasi.');
@@ -678,6 +794,7 @@ class TrnGudangJadiController extends Controller
                             break;
                         }
 
+                        $history->record($gdJadi, TrnGudangJadi::STATUS_STOCK);
                         $stockGreige = new TrnStockGreige([
                             'greige_id' => $gdJadi->wo->greige_id,
                             'greige_group_id' => $gdJadi->wo->greige->group_id,
@@ -711,6 +828,7 @@ class TrnGudangJadiController extends Controller
                 }
 
                 if($flag){
+                    $history->save('mutasi-processing', implode(' · ', array_filter([$data['ref'] ?? '', $data['pemohon'] ?? '', $data['note'] ?? ''])));
                     $transaction->commit();
                     Yii::$app->session->setFlash('success', 'Mutasi Ke Processing Berhasil.');
                     
@@ -881,31 +999,34 @@ class TrnGudangJadiController extends Controller
 
             $datas = Yii::$app->request->post('formData');
 
+            $history = new GudangJadiActionHistory();
             $transaction = Yii::$app->db->beginTransaction();
             try {
                 $flag = false;
                 foreach ($datas as $data) {
-                    $stock = TrnGudangJadi::findOne($data);
-                    if($stock->status != TrnGudangJadi::STATUS_SIAP_KIRIM){
-                        $transaction->rollBack();
-                        throw new NotAcceptableHttpException('Status setiap item harus "STOCK". Salah satu item statusnya tidak valid.');
+                    $stock = $history->lockStock($data);
+                    if(!$stock || $stock->status != TrnGudangJadi::STATUS_SIAP_KIRIM){
+                        throw new NotAcceptableHttpException('Semua item harus berstatus Siap Kirim sebelum dikembalikan ke Stock.');
                     }
 
                     $stock->status = TrnGudangJadi::STATUS_STOCK;
                     $stock->siap_kirim_type = null;
                     $stock->siap_kirim_by = null;
                     if(!$flag = $stock->save(false, ['status', 'siap_kirim_type', 'siap_kirim_by'])){
-                        $transaction->rollBack();
                         throw new HttpException(500, 'Gagal memproses, coba lagi.');
                     }
+                    $history->record($stock, TrnGudangJadi::STATUS_SIAP_KIRIM);
                 }
 
                 if($flag){
+                    $history->save('set-stock');
                     $transaction->commit();
                     return true;
                 }
             }catch (\Throwable $t){
-                $transaction->rollBack();
+                if ($transaction->isActive) {
+                    $transaction->rollBack();
+                }
                 throw $t;
             }
         }

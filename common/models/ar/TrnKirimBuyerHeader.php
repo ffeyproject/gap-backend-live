@@ -54,6 +54,44 @@ class TrnKirimBuyerHeader extends \yii\db\ActiveRecord
         return 'trn_kirim_buyer_header';
     }
 
+    public function transactions()
+    {
+        return [self::SCENARIO_DEFAULT => self::OP_UPDATE];
+    }
+
+    public function beforeSave($insert)
+    {
+        if (!parent::beforeSave($insert)) {
+            return false;
+        }
+        if ($insert || (int)$this->status !== self::STATUS_POSTED || !$this->isAttributeChanged('status', false)) {
+            return true;
+        }
+
+        $db = static::getDb();
+        $params = [':id'=>$this->getOldPrimaryKey()];
+        $current = $db->createCommand('SELECT status FROM trn_kirim_buyer_header WHERE id=:id FOR UPDATE', $params)->queryScalar();
+        if ((int)$current !== self::STATUS_DRAFT) {
+            throw new \yii\web\ConflictHttpException('Surat jalan sudah diproses. Muat ulang halaman.');
+        }
+
+        // Recheck legacy drafts and duplicates within the same document.
+        $duplicate = $db->createCommand('
+            SELECT i.stock_id, h.id, h.no FROM trn_kirim_buyer b
+            JOIN trn_kirim_buyer_item i ON i.kirim_buyer_id=b.id
+            JOIN trn_kirim_buyer_item other ON other.stock_id=i.stock_id AND other.id<>i.id
+            JOIN trn_kirim_buyer ob ON ob.id=other.kirim_buyer_id
+            JOIN trn_kirim_buyer_header h ON h.id=ob.header_id
+            WHERE b.header_id=:id AND h.status IN (1,2)
+            ORDER BY h.status DESC,i.stock_id LIMIT 1
+        ', $params)->queryOne();
+        if ($duplicate) {
+            $doc = $duplicate['no'] ?: '#'.$duplicate['id'];
+            throw new \yii\web\ConflictHttpException("Posting ditolak. ID stok #{$duplicate['stock_id']} juga tercantum di surat jalan {$doc}.");
+        }
+        return true;
+    }
+
     /**
      * {@inheritdoc}
      */

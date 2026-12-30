@@ -19,6 +19,8 @@ use Yii;
  */
 class TrnKirimBuyerItem extends \yii\db\ActiveRecord
 {
+    use \common\models\ar\ShipmentStockGuard;
+
     /**
      * {@inheritdoc}
      */

@@ -71,6 +71,7 @@ if ($canSyncRak) {
 }
 
 $beforeButtons = Html::a('<i class="glyphicon glyphicon-refresh"></i>', ['index'], ['class' => 'btn btn-default']);
+$beforeButtons .= ' ' . Html::a('<i class="fa fa-history"></i> Riwayat Aksi', ['index', 'history'=>'1'], ['class'=>'btn btn-info']);
 if ($canSyncRak) {
     $beforeButtons .= ' ' . Html::button('<i class="fa fa-refresh"></i> Sync Rak vs Opname', [
         'class' => 'btn btn-primary',

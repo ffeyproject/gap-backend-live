@@ -24,6 +24,7 @@ class TrnPrintStockController extends Controller
                 'class' => VerbFilter::className(),
                 'actions' => [
                     'delete' => ['POST'],
+                    'sync-shipment' => ['POST'],
                 ],
             ],
         ];
@@ -575,4 +576,28 @@ class TrnPrintStockController extends Controller
         ]);
     }
 
+
+    public function actionSyncShipment()
+    {
+        $request = Yii::$app->request;
+        $location = $request->post('location');
+        if (Yii::$app->user->isGuest || !\mdm\admin\components\Helper::checkRoute('/trn-print-stock/sync-shipment')) {
+            throw new \yii\web\ForbiddenHttpException();
+        }
+        if (!is_string($location) || trim($location) === '' || $request->post('confirmed') !== '1') {
+            throw new \yii\web\BadRequestHttpException('Konfirmasi pemeriksaan fisik diperlukan.');
+        }
+        try {
+            $remaining = \backend\models\search\PalletShipmentCheck::synchronize(
+                $location, $request->post('snapshot'), Yii::$app->user->id
+            );
+            Yii::$app->session->setFlash('success', "Sinkronisasi selesai. Sisa stok sistem {$remaining} PCS.");
+        } catch (\DomainException $e) {
+            Yii::$app->session->setFlash('warning', $e->getMessage());
+        } catch (\Throwable $e) {
+            Yii::error($e, __METHOD__);
+            Yii::$app->session->setFlash('error', 'Sinkronisasi gagal. Periksa kembali data palet.');
+        }
+        return $this->redirect(['index', 'sub_location'=>$location, 'sumber_data'=>'system']);
+    }
 }
